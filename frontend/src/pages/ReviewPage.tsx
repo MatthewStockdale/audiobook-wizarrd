@@ -11,7 +11,7 @@ interface Check { name: string; status: 'ok' | 'warn' | 'fail'; text: string }
 interface Plan { shown: string; files: string[]; bytes: number; problems: string[]; new_series_folder: boolean; overwritable?: boolean; existing?: { files: number; bytes: number } | null }
 interface Dl {
   id: number; book_id: number; book_title: string; sequence: string | null; lang: string; series: string | null; series_id: number | null
-  release_title: string; indexer: string | null; state: string; progress: number | null; error: string | null; auto: number; score: number | null
+  release_title: string; indexer: string | null; state: string; progress: number | null; error: string | null; auto: number; picked_by: string | null; score: number | null
   created: string; updated: string; checks: Check[]; plan: Plan | null; import_enabled: boolean; imported_to: string | null
   finding?: string; children?: { id: number; state: string; error: string | null; title: string; sequence: string }[]
   cover: string | null; why?: string; kind?: 'ready' | 'hint' | 'blocked' | 'upgrade' | 'exists' | 'filing'; replaces?: number | null
@@ -67,7 +67,7 @@ function Head({ d }: { d: Dl }) {
       </p>
       <h3 className="mt-0.5 font-[family-name:var(--font-sans)] text-base font-semibold leading-snug tracking-normal">{d.book_title}</h3>
       <p className="mt-1 break-words text-xs text-muted">{d.release_title}</p>
-      <p className="tabular mt-1 text-xs text-faint">{d.indexer} · {d.score ?? '–'} {t('Punkte ·')}{' '}{d.auto ? 'automatisch' : t('von Hand')} {t('gestartet')}{' '}{fmtDateTime(d.created)}</p>
+      <p className="tabular mt-1 text-xs text-faint">{d.indexer} · {d.score ?? '–'} {t('Punkte ·')}{' '}{d.picked_by ? t('von KI ({{v0}})', { v0: d.picked_by }) : d.auto ? 'automatisch' : t('von Hand')} {t('gestartet')}{' '}{fmtDateTime(d.created)}</p>
     </div>
   )
 }

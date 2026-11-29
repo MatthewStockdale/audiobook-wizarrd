@@ -593,6 +593,7 @@
  "{0} geprüft: {1} bestanden, {2} zur Prüfliste, {3} durchgefallen, {4} automatisch abgelegt": "{0} checked: {1} passed, {2} to review, {3} failed, {4} imported automatically",
  "{0} h {1} min, bei Audible ist keine Laufzeit hinterlegt": "{0} h {1} min, Audible has no runtime for it",
  "{0} min kürzer als bei Audible": "{0} min shorter than on Audible",
+ "{0} kbit/s, Schwelle {1}": "{0} kbps, threshold {1}",
  "{0} neue Meldungen": "{0} new notifications",
  "{0} unsichere Treffer; sie stehen im Tab «Prüfen» zur Auswahl von Hand": "{0} unsure results; pick one by hand under “Review”",
  "{0} von {1} Autorenabfragen": "{0} of {1} author queries",
@@ -628,6 +629,7 @@
  "{0}. Audible nennt je Band rund {1}: vermutlich eine andere Aufnahme (zum Beispiel ungekürzte Lesung statt Hörspiel, oder Gesamtausgabe mit weiteren Bänden). Kein einzelner Band, wird nicht abgelegt.": "{0}. Audible says about {1} per volume: probably a different recording (e.g. unabridged reading instead of a dramatization, or a complete edition with more volumes). Not a single volume, will not be imported.",
  "{0}. Das ist das {1}-Fache, der Name nennt aber keinen Sammelband und die Serie passt nicht dazu: entweder ein Sammelband ohne Angabe oder die Laufzeit bei Audible stimmt nicht. Bitte ansehen.": "{0}. That is {1} times as long, but the name does not refer to an omnibus and the series does not match: either it is an omnibus without a title, or the duration listed on Audible is incorrect. Please take a look.",
  "{0}. Die Länge je Band passt zu Audible; aufgeteilt wird nach Bandnummer, Titel oder Laufzeit.": "{0}. The length per volume matches Audible; it is split by volume number, title or runtime.",
+ "{0}. Die Länge je Band passt zu Audible, aber welche Bände er enthält, liess sich nicht bestimmen: nicht aufgeteilt. Wird nicht als einzelner Band abgelegt; verwerfen oder später neu prüfen.": "{0}. The length per volume matches Audible, but which volumes it contains could not be determined: not split. It is not filed as a single volume; reject it or recheck later.",
  "{0}. Jetzt mit Sternen bewerten.": "{0}. Rate it with stars now.",
  "{0}. Nur {1} % der Laufzeit im Bestand:unvollständig heruntergeladen, gekürzte Fassung oder anderer Band": "{0}. Only {1}% of the library runtime: incomplete download, abridged edition or another volume",
  "{0}. Nur {1} % der Laufzeit laut Audible:unvollständig heruntergeladen, gekürzte Fassung oder anderer Band": "{0}. Only {1}% of the Audible runtime: incomplete download, abridged edition or another volume",
@@ -650,5 +652,7 @@
  "«{0}» übersprungen: {1}": "“{0}” skipped: {1}",
  "«{0}», Band {1}": "“{0}”, volume {1}",
  "«{0}»: {1} Dateien zu einer M4B ({2} Bücher offen)": "“{0}”: {1} files into one M4B ({2} books left)",
- "Ändernde Werkzeuge sind in ABW nicht freigeschaltet": "Tools that change data are not enabled in ABW"
+ "Ändernde Werkzeuge sind in ABW nicht freigeschaltet": "Tools that change data are not enabled in ABW",
+ "Gerät nicht angemeldet.": "Device not registered.",
+ "Ungültiger Geräteschlüssel": "Invalid device key"
 }

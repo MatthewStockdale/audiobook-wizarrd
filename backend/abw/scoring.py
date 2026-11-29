@@ -191,7 +191,7 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     else:
         add(0, "Titel passt nicht")
 
-    add(20 if author_ok else 0, "Autor genannt" if author_ok else "Autor nicht genannt")
+    add(20 if author_ok else -15, "Autor genannt" if author_ok else "Autor nicht genannt")
 
     if series and coverage(series, have) >= 0.8:
         add(10, "Serienname genannt")
@@ -230,7 +230,7 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
         how = "nennt die Titel der Bände" if by_titles else "Band"
         add(10, f"Sammelband {how} {sp[0]}–{sp[1]}, enthält Band {want}: wird nach dem Download in Einzelbände aufgeteilt")
     elif unsplittable:
-        add(-40, f"Sammelband Band {sp[0]}–{sp[1]}: nicht alle Bände sind im Katalog bekannt, Aufteilen wäre nicht möglich")
+        add(-50, f"Sammelband Band {sp[0]}–{sp[1]}: nicht alle Bände sind im Katalog bekannt, Aufteilen wäre nicht möglich")
     elif want and sp:
         add(-40, f"Sammelband Band {sp[0]}–{sp[1]}, Band {want} ist nicht dabei")
     elif want and nums:
@@ -322,7 +322,7 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
             reasons[0] = (30, "Gesamtausgabe der Serie, der Titel des Bandes steht nicht im Treffer")
         add(0, "Gesamtausgabe ohne Bandangabe: wird nach dem Download an der Laufzeit erkannt und aufgeteilt, nie automatisch geladen")
     elif not bundle and is_multi(p) and not is_multi(plain(book["title"])) and not single:
-        add(-30, "Sammelband mit mehreren Büchern")
+        add(-40, "Sammelband mit mehreren Büchern")
 
     size, runtime = release.get("size") or 0, book.get("runtime_min") or 0
     if bundle:

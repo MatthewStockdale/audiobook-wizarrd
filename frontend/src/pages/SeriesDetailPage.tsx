@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BookOpen, FileAudio, Check, CheckCircle2, ChevronDown, ChevronUp, CircleHelp, ExternalLink, Eye, EyeOff, Headphones, Link2, ListFilter, Loader2, RefreshCw, Search, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BookOpen, FileAudio, Check, CheckCircle2, ChevronDown, ChevronUp, CircleHelp, ExternalLink, Eye, EyeOff, Headphones, Link2, ListFilter, Loader2, Play, RefreshCw, Search, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
 import { api, fmtDate, fmtRuntime, useData, type Book, type CanMark, type Candidate, type Edition, type Lang, type SeriesDetail } from '../api'
 import { Badge, Button, Cover, ErrorBox, LangTag, Page, Section, ask, shownFlags, tell } from '../ui'
 import { SearchDialog } from '../SearchDialog'
@@ -10,6 +10,8 @@ import { useAdmin } from '../session'
 import { StarText, Stars } from '../Stars'
 import { ToReadButton, ToReadKeys } from '../ToRead'
 import { locale, t } from '../i18n'
+import { play } from '../player/store'
+import { openPlayer } from '../player/host'
 
 const SEARCHABLE = ['missing', 'searching', 'failed']
 const DL_TEXT: Record<string, string> = {
@@ -136,7 +138,18 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
   const link = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : b.asin ? `https://www.audible.${lang === 'de' ? 'de' : 'com'}/pd/${b.asin}` : null
   return (
     <li className={`flex gap-3 rounded-xl border border-line bg-surface p-3 ${b.state === 'owned' ? '' : 'border-dashed'}`}>
-      <Cover src={b.cover} alt={b.title} className={`h-24 w-24 shrink-0 rounded-lg ${b.state === 'owned' ? '' : 'opacity-70 saturate-50'}`} />
+      {b.state === 'owned' && b.abs_item_id ? (
+        /* Im Bestand: Tipp auf das Cover spielt den Band im eigenen Player (gehörte beginnen von vorn) */
+        <button type="button" onClick={() => { play(b.id); openPlayer() }} className="group relative h-24 w-24 shrink-0"
+          aria-label={b.finished ? t('{{v0}} nochmals hören', { v0: b.title }) : (b.progress ?? 0) > 0.01 ? t('{{v0}} weiterhören', { v0: b.title }) : t('{{v0}} abspielen', { v0: b.title })}>
+          <Cover src={b.cover} alt="" className="h-24 w-24 rounded-lg" />
+          <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/0 transition-colors group-hover:bg-black/25">
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-black/60 text-white shadow-lg ring-1 ring-white/30 transition-transform group-active:scale-95">
+              <Play size={18} fill="currentColor" aria-hidden className="translate-x-px" />
+            </span>
+          </span>
+        </button>
+      ) : <Cover src={b.cover} alt={b.title} className={`h-24 w-24 shrink-0 rounded-lg ${b.state === 'owned' ? '' : 'opacity-70 saturate-50'}`} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">

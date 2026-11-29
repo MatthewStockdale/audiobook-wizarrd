@@ -89,7 +89,7 @@ export function EditionRow({ e }: { e: Edition }) {
 
 export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
-    <main className="mx-auto w-full max-w-[1600px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+    <main className="anim-page mx-auto w-full max-w-[1600px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
@@ -246,9 +246,9 @@ export function DialogHost() {
   if (!a) return null
   const close = (ok: boolean) => { a.resolve(ok); setA(null) }
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={() => close(a.info)}>
+    <div className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={() => close(a.info)}>
       <div role="alertdialog" aria-modal="true" aria-describedby="abw-dialog-text" onClick={e => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl">
+        className="anim-rise w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl">
         <p id="abw-dialog-text" className="whitespace-pre-line break-words text-sm leading-relaxed">{a.text}</p>
         {a.input && (
           <input type="text" autoFocus autoComplete="off" aria-label={t('Eingabe')} onChange={e => a.input!(e.target.value)}

@@ -1,0 +1,657 @@
+package app.audiobookwizarrd;
+
+import android.content.Intent;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.session.CommandButton;
+import androidx.media3.session.MediaSession;
+import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionCommands;
+import androidx.media3.session.SessionResult;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Wiedergabe, Hörfortschritt, Schlaf-Timer und nächstes Buch laufen hier weiter, auch wenn die WebView pausiert
+ *  oder der Bildschirm gesperrt ist. Die Weboberfläche steuert über MainActivity. */
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+public class PlaybackService extends MediaSessionService {
+    public static final String ACTION_PLAY_BOOK = "app.audiobookwizarrd.PLAY_BOOK";
+    public static final String ACTION_STOP = "app.audiobookwizarrd.STOP";
+    public static final String EXTRA_ORIGIN = "origin", EXTRA_COOKIE = "cookie", EXTRA_BOOK = "book", EXTRA_SPEED = "speed", EXTRA_AUTOPLAY = "autoplay";
+    private static final long FADE_MS = 30_000;
+    private static final SessionCommand EXTEND = new SessionCommand("abw.sleep.extend", Bundle.EMPTY);
+    /** Gleicher Prozess wie MainActivity: die Oberfläche fragt Timer und Status direkt ab (nur Hauptthread). */
+    static volatile PlaybackService instance;
+
+    private ExoPlayer player;
+    private DefaultHttpDataSource.Factory dataSource;
+    private MediaSession session;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ArrayList<Long> offsets = new ArrayList<>();
+    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    // Accessed only on the network executor; old sessions keep their own credentials.
+    private final HashMap<String, String[]> credentials = new HashMap<>();
+    private final PlaybackPosition.Progress progress = new PlaybackPosition.Progress((id, close, position, elapsed) -> {
+        String[] auth = credentials.get(id);
+        if (auth == null) throw new IllegalStateException("Unknown session");
+        JSONObject body = new JSONObject();
+        body.put("currentTime", position / 1000.0);
+        body.put("timeListened", elapsed / 1000.0);
+        request(auth[0], auth[1], "/api/player/session/" + id + (close ? "/close" : "/sync"), body);
+        syncedAt = System.currentTimeMillis();
+    });
+    private String sessionId, server, auth;
+    /** Offline geladenes Buch: lokale Hörsitzung statt einer Sitzung in Audiobookshelf. */
+    private String localSession;
+    private long localStartedAt, localStartMs, localListenedMs;
+    private int flushCountdown;
+    private int bookId;
+    /** false: Buch nur laden und an der Position bereithalten (Player öffnen ohne Abspielen). */
+    private boolean autoplay = true;
+    private long lastPlayingAt, listeningMs, pausedAt, lastTick;
+    private volatile int sequence;
+    volatile long syncedAt;
+    volatile boolean loading;
+    volatile String error = "";
+    private long[] chapterStarts = new long[0], chapterEnds = new long[0];
+
+    // Schlaf-Timer: entweder Restzeit beim Abspielen oder Zielposition im Buch
+    private String sleepMode = "off";
+    private long sleepRemainingMs = -1, sleepTargetMs = -1, shakeAt;
+    private boolean toned;
+    private ToneGenerator tone;
+    private SensorManager sensors;
+    private final SensorEventListener shake = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            double g = Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]);
+            long now = SystemClock.elapsedRealtime();
+            if (g > 25 && now - shakeAt > 3000 && player.isPlaying()) { shakeAt = now; extendSleep(5); }
+        }
+        @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        instance = this;
+        PlayerPrefs.Settings s = PlayerPrefs.settings(this);
+        dataSource = new DefaultHttpDataSource.Factory();
+        // Netz über den ABW-Server, offline geladene Bücher aus Dateien im App-Ordner
+        player = new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, dataSource)))
+            .setSeekBackIncrementMs(s.skipBack * 1000L).setSeekForwardIncrementMs(s.skipForward * 1000L)
+            .setHandleAudioBecomingNoisy(true).build();
+        player.addListener(new Player.Listener() {
+            @Override public void onIsPlayingChanged(boolean playing) {
+                collectTime();
+                if (playing) {
+                    lastPlayingAt = SystemClock.elapsedRealtime();
+                    onResume();
+                } else {
+                    if (player.getPlaybackState() != Player.STATE_ENDED) pausedAt = SystemClock.elapsedRealtime();
+                    if (hasSession()) sync(false);
+                }
+            }
+            @Override public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_READY) loading = false;
+                if (state == Player.STATE_ENDED && hasSession()) bookEnded();
+            }
+            @Override public void onPlayerError(@NonNull androidx.media3.common.PlaybackException e) {
+                boolean network = e.errorCode >= 2000 && e.errorCode < 3000;
+                if (network && resumeFromFiles(player.getPlayWhenReady())) return;
+                loading = false;
+                error = network ? "Kein Netz: ohne Verbindung spielen nur offline geladene Bücher."
+                    : "Wiedergabe gestoppt: " + e.getErrorCodeName();
+                // Sonst meldet der nächste Tipp auf Play keine Änderung und der Player bliebe stehen
+                player.setPlayWhenReady(false);
+            }
+            @Override public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                // Play nach einem Abbruch: aus den Dateien weiter, sonst den Stream neu versuchen
+                if (!playWhenReady || player.getPlaybackState() != Player.STATE_IDLE || player.getPlayerError() == null
+                    || player.getMediaItemCount() == 0) return;
+                if (resumeFromFiles(true)) return;
+                error = "";
+                loading = true;
+                player.prepare();
+            }
+        });
+        session = new MediaSession.Builder(this, player).setCallback(new MediaSession.Callback() {
+            @NonNull @Override public MediaSession.ConnectionResult onConnect(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo c) {
+                SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(EXTEND).build();
+                return new MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(commands).build();
+            }
+            @NonNull @Override public ListenableFuture<SessionResult> onCustomCommand(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo c,
+                                                                                @NonNull SessionCommand command, @NonNull Bundle args) {
+                if (EXTEND.customAction.equals(command.customAction)) extendSleep(5);
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            }
+        }).build();
+        sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        handler.postDelayed(ticker, 1000);
+    }
+    @Override public MediaSession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) { return session; }
+
+    private int syncCountdown = 10;
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            tickSleep();
+            if (--syncCountdown <= 0) {
+                syncCountdown = 10;
+                if (hasSession() && player.isPlaying()) { collectTime(); sync(false); }
+                preferFiles();
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    /** Beim Weiterspielen: nach einer Pause etwas zurück, nachts den Timer von selbst stellen. */
+    private void onResume() {
+        PlayerPrefs.Settings s = PlayerPrefs.settings(this);
+        if (s.rewind && pausedAt > 0) {
+            long back = PlayerPrefs.rewindMs(SystemClock.elapsedRealtime() - pausedAt);
+            if (back > 0) seekGlobal(Math.max(0, globalTimeMs() - back));
+        }
+        pausedAt = 0;
+        if ("off".equals(sleepMode) && s.nightActive()) setSleep(s.nightMode, s.sleepMinutes);
+    }
+
+    // ---------- Schlaf-Timer ----------
+
+    long sleepLeftMs() {
+        if ("off".equals(sleepMode)) return -1;
+        if (sleepTargetMs >= 0) return Math.max(0, (long) ((sleepTargetMs - globalTimeMs()) / Math.max(0.1f, player.getPlaybackParameters().speed)));
+        return Math.max(0, sleepRemainingMs);
+    }
+    String sleepMode() { return sleepMode; }
+    long sleepRemaining() { return sleepRemainingMs; }
+    long sleepTarget() { return sleepTargetMs; }
+
+    void setSleep(String mode, int minutes) {
+        toned = false;
+        player.setVolume(1f);
+        if (!"minutes".equals(mode) && !"chapter".equals(mode) && !"smart".equals(mode)) {
+            sleepMode = "off"; sleepRemainingMs = -1; sleepTargetMs = -1;
+        } else {
+            long[] t = PlayerPrefs.sleepTarget(mode, globalTimeMs(), chapterStarts, chapterEnds, player.getPlaybackParameters().speed,
+                PlayerPrefs.settings(this), minutes);
+            sleepMode = t[1] >= 0 ? mode : ("chapter".equals(mode) ? "minutes" : mode);
+            sleepRemainingMs = t[0];
+            sleepTargetMs = t[1];
+        }
+        sleepChanged();
+    }
+    void extendSleep(int minutes) {
+        long left = sleepLeftMs();
+        if (left < 0) return;
+        toned = false;
+        player.setVolume(1f);
+        sleepMode = "minutes"; sleepTargetMs = -1; sleepRemainingMs = left + minutes * 60_000L;
+        sleepChanged();
+    }
+    private void sleepChanged() {
+        boolean on = !"off".equals(sleepMode);
+        session.setCustomLayout(on ? ImmutableList.of(new CommandButton.Builder().setDisplayName("+5 min")
+            .setIconResId(android.R.drawable.ic_input_add).setSessionCommand(EXTEND).build()) : ImmutableList.of());
+        sensors.unregisterListener(shake);
+        if (on && PlayerPrefs.settings(this).shake) {
+            Sensor acc = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            if (acc != null) sensors.registerListener(shake, acc, SensorManager.SENSOR_DELAY_UI);
+        }
+    }
+    private void tickSleep() {
+        long now = SystemClock.elapsedRealtime();
+        long delta = lastTick > 0 && player.isPlaying() ? now - lastTick : 0;
+        lastTick = now;
+        if ("off".equals(sleepMode) || !player.isPlaying()) return;
+        if (sleepTargetMs < 0) sleepRemainingMs = Math.max(0, sleepRemainingMs - delta);
+        long left = sleepLeftMs();
+        PlayerPrefs.Settings s = PlayerPrefs.settings(this);
+        if (left <= FADE_MS && s.tone && !toned) {
+            toned = true;
+            try {
+                if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 40);
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 300);
+            } catch (RuntimeException ignored) { /* kein Tongenerator */ }
+        }
+        player.setVolume(s.fade ? Math.max(0f, Math.min(1f, left / (float) FADE_MS)) : 1f);
+        if (left <= 0) {
+            player.pause();
+            player.setVolume(1f);
+            sleepMode = "off"; sleepRemainingMs = -1; sleepTargetMs = -1;
+            sleepChanged();
+        }
+    }
+
+    // ---------- Position ----------
+
+    private void collectTime() {
+        if (lastPlayingAt != 0) {
+            listeningMs += Math.max(0, SystemClock.elapsedRealtime() - lastPlayingAt);
+            lastPlayingAt = 0;
+        }
+    }
+    private static boolean validId(String id) { return id != null && id.matches("[A-Za-z0-9_-]{1,128}"); }
+    private static boolean sameOrigin(String origin, String url) {
+        try {
+            URL base = new URL(origin), actual = new URL(url);
+            return base.getProtocol().equals(actual.getProtocol()) && base.getHost().equalsIgnoreCase(actual.getHost()) && base.getPort() == actual.getPort();
+        } catch (Exception e) { return false; }
+    }
+    private long[] offsetArray() {
+        long[] times = new long[offsets.size()];
+        for (int i = 0; i < times.length; i++) times[i] = offsets.get(i);
+        return times;
+    }
+    long globalTimeMs() {
+        return PlaybackPosition.globalMs(offsetArray(), player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+    }
+    private void seekGlobal(long target) {
+        long[] os = offsetArray();
+        if (os.length == 0) return;
+        player.seekTo(PlaybackPosition.trackFor(os, target), PlaybackPosition.localMs(os, target));
+    }
+    int bookId() { return bookId; }
+    /** Mitlesen: Position und Dateien (oder Stream-Adressen) des laufenden Buchs. Nur Hauptthread. */
+    ReadAlong.Playback readAlongPlayback() {
+        int n = player.getMediaItemCount();
+        if (n == 0 || loading || bookId <= 0) return null;
+        String[] uris = new String[n];
+        long[] os = new long[n], durations = new long[n];
+        long total = 0;
+        for (int i = 0; i < n; i++) {
+            MediaItem item = player.getMediaItemAt(i);
+            Bundle extras = item.mediaMetadata.extras;
+            uris[i] = item.localConfiguration == null ? "" : item.localConfiguration.uri.toString();
+            os[i] = extras == null ? 0 : extras.getLong("bookOffsetMs", 0);
+            durations[i] = extras == null ? 0 : extras.getLong("trackDurationMs", 0);
+            if (extras != null) total = Math.max(total, extras.getLong("bookDurationMs", 0));
+        }
+        return new ReadAlong.Playback(bookId, player.isPlaying(), globalTimeMs(), total, uris, os, durations, localSession != null ? "" : auth);
+    }
+    void seekBook(long ms) { seekGlobal(ms); }
+    boolean offlinePlaying() { return localSession != null; }
+    int pending() { return progress.pending() + OfflineStore.pendingCount(this); }
+    /** Wiedergabe beenden und den Stand senden (Stopp, oder bevor das laufende Offline-Buch gelöscht wird). */
+    void stopBook() {
+        ++sequence;
+        if (hasSession()) sync(true);
+        lastPlayingAt = 0;
+        listeningMs = 0;
+        offsets.clear();
+        bookId = 0;
+        setSleep("off", 0);
+        player.stop();
+        player.clearMediaItems();
+        stopSelf();
+    }
+    private boolean hasSession() { return sessionId != null || localSession != null; }
+
+    private void sync(boolean close) { sync(close, false); }
+    private void sync(boolean close, boolean finished) {
+        if (localSession != null) { syncLocal(close, finished); return; }
+        if (sessionId == null) return;
+        collectTime();
+        counted();
+        OfflineStore.played(this, bookId, globalTimeMs());
+        final String id = sessionId;
+        final long position = globalTimeMs(), elapsed = listeningMs;
+        listeningMs = 0;
+        if (close) { sessionId = null; lastPlayingAt = 0; offsets.clear(); }
+        else if (player.isPlaying()) lastPlayingAt = SystemClock.elapsedRealtime();
+        network.execute(() -> progress.send(id, close, position, elapsed));
+    }
+    /** Offline-Buch: Stand im Gerät merken und, wenn Netz da ist, als lokale Hörsitzung zum Server schicken. */
+    private void syncLocal(boolean close, boolean finished) {
+        collectTime();
+        counted();
+        final long position = finished ? Math.max(globalTimeMs(), bookLengthMs()) : globalTimeMs();
+        localListenedMs += listeningMs;
+        listeningMs = 0;
+        OfflineStore.played(this, bookId, finished ? 0 : position);
+        OfflineStore.queueProgress(this, bookId, localSession, localStartMs, position, localListenedMs, localStartedAt, finished);
+        if (close) { localSession = null; lastPlayingAt = 0; offsets.clear(); }
+        else if (player.isPlaying()) lastPlayingAt = SystemClock.elapsedRealtime();
+        // Beim Abspielen nur jedes dritte Mal senden (etwa alle 30 s), bei Pause und Ende sofort
+        if (close || !player.isPlaying() || --flushCountdown <= 0) {
+            flushCountdown = 3;
+            final String base = server, cookie = auth;
+            network.execute(() -> { try { if (OfflineStore.flush(this, base, cookie)) syncedAt = System.currentTimeMillis(); } catch (Exception ignored) { /* später */ } });
+        }
+    }
+    /** Gehörte Zeit für die Offline-Regeln; startet den Abgleich, wenn ein Buch zum aktuellen wird oder die nächsten Bände dran sind. */
+    private void counted() {
+        if (OfflineStore.heard(this, bookId, listeningMs, globalTimeMs(), bookLengthMs())) OfflineStore.sync(this, server, auth, false);
+    }
+    private long bookLengthMs() {
+        long[] os = offsetArray();
+        if (os.length == 0 || player.getMediaItemCount() == 0) return 0;
+        Bundle extras = player.getMediaItemAt(player.getMediaItemCount() - 1).mediaMetadata.extras;
+        return extras == null ? 0 : Math.max(extras.getLong("bookDurationMs", 0), os[os.length - 1] + extras.getLong("trackDurationMs", 0));
+    }
+
+    private JSONObject request(String base, String cookie, String path, JSONObject body) throws Exception {
+        HttpURLConnection c = (HttpURLConnection)new URL(base + path).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(10000); c.setReadTimeout(30000);
+        c.setRequestMethod("POST");
+        c.setRequestProperty("Cookie", cookie);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setDoOutput(true);
+        try {
+            try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+            if (c.getResponseCode() != 200) throw new IllegalStateException("Serverantwort " + c.getResponseCode());
+            StringBuilder text = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) { text.append(line); if (text.length() > 2_000_000) throw new IllegalStateException("Antwort zu gross"); }
+            }
+            return new JSONObject(text.toString());
+        } finally { c.disconnect(); }
+    }
+
+    // ---------- Buchende und nächstes Buch ----------
+
+    private void bookEnded() {
+        final int ended = bookId;
+        collectTime();
+        sync(true, true);
+        sleepMode = "off"; sleepRemainingMs = -1; sleepTargetMs = -1;
+        sleepChanged();
+        PlayerPrefs.addFinished(this, ended);
+        OfflineStore.markFinished(this, ended);
+        final String base = server, cookie = auth;
+        final int call = sequence;
+        network.execute(() -> {
+            int id;
+            try {
+                // Offline Gehörtes zuerst, damit der Server das Buch als fertig kennt
+                OfflineStore.flush(this, base, cookie);
+                JSONObject r = request(base, cookie, "/api/player/book/" + ended + "/finished", new JSONObject());
+                JSONObject next = r.optJSONObject("next");
+                id = next == null ? 0 : next.optInt("book_id", 0);
+            } catch (Exception e) {
+                // Ohne Netz: nächstes geladenes Buch aus dem letzten Plan; die Bewertung wartet trotzdem
+                id = OfflineStore.nextOffline(this, ended);
+            }
+            final int nextId = id;
+            handler.post(() -> {
+                if (call == sequence && nextId > 0 && PlayerPrefs.settings(this).autoNext) { autoplay = true; startBook(base, cookie, nextId, PlayerPrefs.speed(this, nextId)); }
+                OfflineStore.sync(this, base, cookie, true);
+            });
+        });
+    }
+
+    @Override public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        int result = super.onStartCommand(intent, flags, startId);
+        if (intent == null) return result;
+        if (ACTION_STOP.equals(intent.getAction())) {
+            stopBook();
+            return START_NOT_STICKY;
+        }
+        if (!ACTION_PLAY_BOOK.equals(intent.getAction())) return result;
+        final String origin = intent.getStringExtra(EXTRA_ORIGIN);
+        final String cookie = intent.getStringExtra(EXTRA_COOKIE);
+        final int book = intent.getIntExtra(EXTRA_BOOK, 0);
+        if (book <= 0 || cookie == null || origin == null || !origin.equals(getSharedPreferences("abw", MODE_PRIVATE).getString("server", ""))) return result;
+        float speed = intent.getFloatExtra(EXTRA_SPEED, PlayerPrefs.speed(this, book));
+        autoplay = intent.getBooleanExtra(EXTRA_AUTOPLAY, true);
+        startBook(origin, cookie, book, speed);
+        return result;
+    }
+
+    private void startBook(String origin, String cookie, int book, float speed) {
+        final int call = ++sequence;
+        if (hasSession()) sync(true);
+        lastPlayingAt = 0;
+        listeningMs = 0;
+        pausedAt = 0;
+        server = origin;
+        auth = cookie;
+        bookId = book;
+        loading = true;
+        error = "";
+        chapterStarts = new long[0];
+        chapterEnds = new long[0];
+        player.stop();
+        player.clearMediaItems();
+        final float rate = speed >= 0.5f && speed <= 3f ? speed : 1f;
+        JSONObject local = OfflineStore.ready(this, book);
+        if (local != null) { startLocal(origin, cookie, book, rate, local, call, -1); return; }
+        OfflineStore.sync(this, origin, cookie, false);
+        network.execute(() -> {
+            String createdSession = null;
+            try {
+                progress.retryPending();
+                if (call != sequence) return;
+                JSONObject body = new JSONObject(); body.put("book_id", book);
+                JSONObject info = request(origin, cookie, "/api/player/start", body);
+                String id = info.getString("id");
+                if (!validId(id)) throw new IllegalStateException("Ungültige Sitzungskennung");
+                createdSession = id;
+                credentials.put(id, new String[]{origin, cookie});
+                JSONArray tracks = info.getJSONArray("audioTracks");
+                if (tracks.length() == 0) throw new IllegalStateException("Keine abspielbaren Audiodateien");
+                JSONArray chapters = info.optJSONArray("chapters");
+                int nch = chapters == null ? 0 : chapters.length();
+                long[] cs = new long[nch], ce = new long[nch];
+                for (int i = 0; i < nch; i++) {
+                    JSONObject ch = chapters.getJSONObject(i);
+                    cs[i] = Math.round(ch.optDouble("start", 0) * 1000);
+                    ce[i] = Math.round(ch.optDouble("end", 0) * 1000);
+                }
+                ArrayList<MediaItem> items = new ArrayList<>();
+                ArrayList<Long> starts = new ArrayList<>();
+                ArrayList<Long> durations = new ArrayList<>();
+                String title = info.optString("displayTitle", "Hörbuch");
+                String author = info.optString("displayAuthor", "");
+                // Only a relative, canonical cover route may reach the controller; never pass credentials.
+                String coverPath = info.optString("coverUrl", "");
+                if (!coverPath.matches("/api/cover/[A-Za-z0-9_-]{1,128}")) coverPath = "";
+                for (int i = 0; i < tracks.length(); i++) {
+                    JSONObject track = tracks.getJSONObject(i);
+                    String path = track.getString("url");
+                    if (!path.startsWith("/api/player/session/" + id + "/track/") || path.contains("?")) throw new IllegalStateException("Ungültiger Track-Pfad");
+                    String uri = origin + path;
+                    if (!sameOrigin(origin, uri)) throw new IllegalStateException("Fremder Track-Server");
+                    long previousStart = i == 0 ? 0 : starts.get(i - 1);
+                    long previousDuration = i == 0 ? 0 : durations.get(i - 1);
+                    starts.add(PlaybackPosition.startMs(track.has("startOffset"),
+                        Math.round(track.optDouble("startOffset", 0) * 1000), previousStart, previousDuration));
+                    durations.add(Math.max(0, Math.round(track.optDouble("duration", 0) * 1000)));
+                    Bundle timeline = new Bundle();
+                    timeline.putString("serverOrigin", origin);
+                    timeline.putInt("bookId", book);
+                    timeline.putLong("bookOffsetMs", starts.get(i));
+                    timeline.putLong("bookDurationMs", Math.max(0, Math.round(info.optDouble("duration", 0) * 1000)));
+                    timeline.putLong("trackDurationMs", durations.get(i));
+                    if (!coverPath.isEmpty()) timeline.putString("coverUrl", coverPath);
+                    items.add(new MediaItem.Builder().setUri(uri)
+                        .setMediaMetadata(new MediaMetadata.Builder().setTitle(title).setArtist(author).setExtras(timeline).build()).build());
+                }
+                CountDownLatch delivered = new CountDownLatch(1);
+                final boolean[] accepted = {false};
+                handler.post(() -> {
+                    try {
+                        if (call != sequence) return;
+                        sessionId = id;
+                        accepted[0] = true;
+                        chapterStarts = cs;
+                        chapterEnds = ce;
+                        offsets.clear(); offsets.addAll(starts);
+                        dataSource.setDefaultRequestProperties(Collections.singletonMap("Cookie", cookie));
+                        player.setMediaItems(items);
+                        player.setPlaybackSpeed(rate);
+                        long initial = Math.max(0, Math.round(info.optDouble("currentTime", 0) * 1000));
+                        long[] os = new long[starts.size()];
+                        for (int i = 0; i < os.length; i++) os[i] = starts.get(i);
+                        player.prepare();
+                        player.seekTo(PlaybackPosition.trackFor(os, initial), PlaybackPosition.localMs(os, initial));
+                        if (autoplay) player.play();
+                    } finally { delivered.countDown(); }
+                });
+                delivered.await();
+                if (!accepted[0]) progress.send(id, true, 0, 0);
+            } catch (Exception e) {
+                if (createdSession != null) progress.send(createdSession, true, 0, 0);
+                handler.post(() -> {
+                    if (call != sequence) return;
+                    loading = false;
+                    error = e instanceof java.io.IOException ? "Kein Netz: ohne Verbindung spielen nur offline geladene Bücher."
+                        : "Player: " + e.getMessage();
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    /** Geladenes Buch aus den Dateien spielen. Position: bei Netz der Stand vom Server (kann von einem anderen Gerät
+     *  sein), ausser es wartet noch offline Gehörtes dieses Buchs; ohne Netz der Stand im Gerät. */
+    private void startLocal(String origin, String cookie, int book, float rate, JSONObject local, int call, long at) {
+        network.execute(() -> {
+            long initial = at >= 0 ? at : Math.max(0, local.optLong("positionMs", 0));
+            if (at < 0 && !OfflineStore.hasPending(this, book)) {
+                try {
+                    JSONObject info = OfflineStore.request(origin, cookie, "GET", "/api/player/book/" + book, null, 3000);
+                    initial = Math.max(0, Math.round(info.optDouble("current_time", 0) * 1000));
+                } catch (Exception ignored) { /* offline: Stand im Gerät */ }
+            }
+            final long start = initial;
+            handler.post(() -> {
+                if (call != sequence) return;
+                try {
+                    JSONArray tracks = local.getJSONArray("tracks");
+                    JSONArray chapters = local.optJSONArray("chapters");
+                    int nch = chapters == null ? 0 : chapters.length();
+                    long[] cs = new long[nch], ce = new long[nch];
+                    for (int i = 0; i < nch; i++) {
+                        cs[i] = Math.round(chapters.getJSONObject(i).optDouble("start", 0) * 1000);
+                        ce[i] = Math.round(chapters.getJSONObject(i).optDouble("end", 0) * 1000);
+                    }
+                    String cover = local.optString("cover", "");
+                    if (!cover.matches("/api/cover/[A-Za-z0-9_-]{1,128}")) cover = "";
+                    ArrayList<MediaItem> items = new ArrayList<>();
+                    ArrayList<Long> starts = new ArrayList<>();
+                    for (int i = 0; i < tracks.length(); i++) {
+                        JSONObject t = tracks.getJSONObject(i);
+                        long previousStart = i == 0 ? 0 : starts.get(i - 1);
+                        long previousDuration = i == 0 ? 0 : Math.round(tracks.getJSONObject(i - 1).optDouble("duration", 0) * 1000);
+                        starts.add(PlaybackPosition.startMs(t.has("startOffset"), Math.round(t.optDouble("startOffset", 0) * 1000), previousStart, previousDuration));
+                        Bundle timeline = new Bundle();
+                        timeline.putString("serverOrigin", origin);
+                        timeline.putInt("bookId", book);
+                        timeline.putBoolean("offline", true);
+                        timeline.putLong("bookOffsetMs", starts.get(i));
+                        timeline.putLong("bookDurationMs", Math.round(local.optDouble("duration", 0) * 1000));
+                        timeline.putLong("trackDurationMs", Math.round(t.optDouble("duration", 0) * 1000));
+                        if (!cover.isEmpty()) timeline.putString("coverUrl", cover);
+                        items.add(new MediaItem.Builder().setUri(android.net.Uri.fromFile(new File(t.getString("file"))))
+                            .setMediaMetadata(new MediaMetadata.Builder().setTitle(local.optString("title", "Hörbuch"))
+                                .setArtist(local.optString("author", "")).setExtras(timeline).build()).build());
+                    }
+                    chapterStarts = cs;
+                    chapterEnds = ce;
+                    offsets.clear(); offsets.addAll(starts);
+                    localSession = OfflineStore.newSession();
+                    localStartedAt = System.currentTimeMillis();
+                    localListenedMs = 0;
+                    flushCountdown = 3;
+                    long[] os = offsetArray();
+                    long total = bookLengthFrom(local, os, tracks);
+                    long from = total > 0 && start >= total - 30_000 ? 0 : start;
+                    localStartMs = from;
+                    player.setMediaItems(items);
+                    player.setPlaybackSpeed(rate);
+                    player.prepare();
+                    player.seekTo(PlaybackPosition.trackFor(os, from), PlaybackPosition.localMs(os, from));
+                    if (autoplay) player.play();
+                    syncedAt = 0;
+                    OfflineStore.sync(this, origin, cookie, false);
+                } catch (Exception e) {
+                    loading = false;
+                    error = "Offline-Buch: " + e.getMessage();
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+    /** Geladene Bücher immer aus den Dateien: läuft ein Buch als Stream und ist der Download inzwischen fertig,
+     *  an derselben Stelle auf die Dateien wechseln (alle 10 s geprüft). */
+    private void preferFiles() {
+        if (localSession != null || sessionId == null || bookId <= 0 || loading) return;
+        final int book = bookId, call = sequence;
+        network.execute(() -> {
+            if (OfflineStore.ready(this, book) == null) return;
+            handler.post(() -> { if (call == sequence && book == bookId && !loading) resumeFromFiles(player.getPlayWhenReady()); });
+        });
+    }
+    /** Der Stream bricht ab (kein Netz), das Buch liegt aber vollständig auf dem Gerät: an derselben Stelle
+     *  aus den Dateien weiter. Die Stream-Sitzung wird geschlossen; ihr Stand geht nach, sobald Netz da ist. */
+    private boolean resumeFromFiles(boolean play) {
+        if (localSession != null || sessionId == null || bookId <= 0) return false;
+        JSONObject local = OfflineStore.ready(this, bookId);
+        if (local == null) return false;
+        final long at = globalTimeMs();
+        final int book = bookId;
+        final String origin = server, cookie = auth;
+        final float rate = player.getPlaybackParameters().speed;
+        sync(true);
+        autoplay = play;
+        error = "";
+        loading = true;
+        startLocal(origin, cookie, book, rate, local, ++sequence, at);
+        return true;
+    }
+    private static long bookLengthFrom(JSONObject local, long[] os, JSONArray tracks) {
+        long last = os.length == 0 ? 0 : os[os.length - 1] + Math.round(tracks.optJSONObject(tracks.length() - 1).optDouble("duration", 0) * 1000);
+        return Math.max(last, Math.round(local.optDouble("duration", 0) * 1000));
+    }
+
+    @Override public void onDestroy() {
+        ++sequence;
+        instance = null;
+        handler.removeCallbacks(ticker);
+        sensors.unregisterListener(shake);
+        if (tone != null) tone.release();
+        if (hasSession()) sync(true);
+        network.shutdown();
+        if (session != null) { player.release(); session.release(); session = null; }
+        super.onDestroy();
+    }
+}

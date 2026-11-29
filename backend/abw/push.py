@@ -1,13 +1,17 @@
 """Push-Meldungen aufs Handy (Web Push). Jedes Gerät, auf dem ein Benutzer «Push einschalten» gedrückt hat, bekommt seine
 Meldungen aus der Glocke als Benachrichtigung, auch wenn ABW geschlossen ist. Der Schlüssel (VAPID) entsteht beim ersten
-Gebrauch im Datenordner. Kommen viele Meldungen auf einmal (z. B. ein grosser Abgleich), geht pro Gerät nur eine Sammelmeldung."""
+Gebrauch im Datenordner. Kommen viele Meldungen auf einmal (z. B. ein grosser Abgleich), geht pro Gerät nur eine Sammelmeldung.
+Die Android-App kann kein Web Push (WebView): Sie meldet sich mit einem eigenen Geräteschlüssel an, ihre Meldungen landen in
+einem Briefkasten, den sie regelmässig abholt. Gespeichert wird nur der Hash des Schlüssels."""
 import base64
+import hashlib
 import json
 import logging
 import queue
 import threading
+import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import config, db
 
@@ -16,6 +20,11 @@ KEY_FILE = config.DATA_DIR / "vapid_private.pem"
 GATHER_SECONDS = 4  # so lange sammeln, bevor gesendet wird
 MAX_SINGLE = 3  # mehr Meldungen pro Benutzer auf einmal: eine Sammelmeldung
 MAX_FAILS = 5  # danach gilt das Gerät als weg
+APP = "app:"  # Endpunkt-Präfix der Android-App
+APP_KEEP_HOURS = 72  # so lange wartet eine Meldung im Briefkasten (wie die TTL bei Web Push)
+APP_GONE_DAYS = 30  # App holt so lange nichts ab: Gerät gilt als weg
+APP_MAX = 50  # höchstens so viele Meldungen je Gerät im Briefkasten
+_TOKEN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 _queue: queue.Queue = queue.Queue()
 _worker: threading.Thread | None = None
 _lock = threading.Lock()
@@ -52,7 +61,44 @@ def subscribe(user_id: int, sub: dict, agent: str = "") -> None:
 
 
 def unsubscribe(user_id: int, endpoint: str) -> None:
-    db.conn().execute("DELETE FROM push_sub WHERE user_id=? AND endpoint=?", (user_id, endpoint))
+    c = db.conn()
+    if c.execute("DELETE FROM push_sub WHERE user_id=? AND endpoint=?", (user_id, endpoint)).rowcount:
+        c.execute("DELETE FROM push_inbox WHERE endpoint=?", (endpoint,))
+
+
+def _app_endpoint(token: str) -> str:
+    if not _TOKEN.match(token or ""):
+        raise ValueError("Ungültiger Geräteschlüssel")
+    return APP + hashlib.sha256(token.encode()).hexdigest()
+
+
+def subscribe_app(user_id: int, token: str, agent: str = "") -> None:
+    """Android-App anmelden. Derselbe Schlüssel unter einem anderen Benutzer zieht um."""
+    endpoint = _app_endpoint(token)
+    c = db.conn()
+    c.execute("DELETE FROM push_inbox WHERE endpoint=? AND endpoint NOT IN (SELECT endpoint FROM push_sub WHERE user_id=?)", (endpoint, user_id))
+    c.execute("INSERT OR REPLACE INTO push_sub(endpoint, user_id, p256dh, auth, agent, created, last_ok, fails) VALUES(?,?,'-','-',?,?,?,0)",
+              (endpoint, user_id, ("ABW-App " + agent)[:200], _now(), _now()))
+
+
+def unsubscribe_app(user_id: int, token: str) -> None:
+    unsubscribe(user_id, _app_endpoint(token))
+
+
+def inbox(token: str) -> list[dict] | None:
+    """Meldungen für die App abholen (und aus dem Briefkasten nehmen). None: Gerät unbekannt oder abgemeldet."""
+    try:
+        endpoint = _app_endpoint(token)
+    except ValueError:
+        return None
+    c = db.conn()
+    if not c.execute("SELECT 1 FROM push_sub WHERE endpoint=?", (endpoint,)).fetchone():
+        return None
+    rows = c.execute("SELECT id, payload FROM push_inbox WHERE endpoint=? ORDER BY id", (endpoint,)).fetchall()
+    if rows:
+        c.execute("DELETE FROM push_inbox WHERE endpoint=? AND id<=?", (endpoint, rows[-1]["id"]))
+    c.execute("UPDATE push_sub SET last_ok=?, fails=0 WHERE endpoint=?", (_now(), endpoint))
+    return [{"id": r["id"], **json.loads(r["payload"])} for r in rows]
 
 
 def devices(user_id: int) -> list[dict]:
@@ -113,6 +159,8 @@ def deliver(user_id: int, msgs: list[dict]) -> int:
 
 
 def _send(sub, payload: dict) -> bool:
+    if sub["endpoint"].startswith(APP):
+        return _send_app(sub, payload)
     from pywebpush import WebPushException, webpush
     c = db.conn()
     info = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}}
@@ -131,6 +179,22 @@ def _send(sub, payload: dict) -> bool:
         log.warning("Push nicht gesendet: %s", exc)
         return False
     c.execute("UPDATE push_sub SET last_ok=?, fails=0 WHERE endpoint=?", (_now(), sub["endpoint"]))
+    return True
+
+
+def _send_app(sub, payload: dict) -> bool:
+    """In den Briefkasten der App legen. Holt die App lange nichts ab (deinstalliert), fällt das Gerät weg."""
+    c = db.conn()
+    seen = datetime.fromisoformat(sub["last_ok"] or sub["created"])
+    if datetime.now(timezone.utc) - seen > timedelta(days=APP_GONE_DAYS):
+        c.execute("DELETE FROM push_sub WHERE endpoint=?", (sub["endpoint"],))
+        c.execute("DELETE FROM push_inbox WHERE endpoint=?", (sub["endpoint"],))
+        return False
+    old = (datetime.now(timezone.utc) - timedelta(hours=APP_KEEP_HOURS)).isoformat()
+    c.execute("DELETE FROM push_inbox WHERE endpoint=? AND created<?", (sub["endpoint"], old))
+    c.execute("INSERT INTO push_inbox(endpoint, payload, created) VALUES(?,?,?)", (sub["endpoint"], json.dumps(payload, ensure_ascii=False), _now()))
+    c.execute("DELETE FROM push_inbox WHERE endpoint=? AND id NOT IN (SELECT id FROM push_inbox WHERE endpoint=? ORDER BY id DESC LIMIT ?)",
+              (sub["endpoint"], sub["endpoint"], APP_MAX))
     return True
 
 

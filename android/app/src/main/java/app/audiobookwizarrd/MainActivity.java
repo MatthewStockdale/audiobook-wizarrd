@@ -1,0 +1,730 @@
+package app.audiobookwizarrd;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.SslErrorHandler;
+import android.net.http.SslError;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.ProgressBar;
+import android.widget.Toast;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import androidx.core.content.ContextCompat;
+import androidx.media3.common.MediaItem;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+
+public class MainActivity extends Activity {
+    private static final int FILE_PICKER_REQUEST = 12;
+    private static final int NOTIFY_REQUEST = 13;
+    private Updater.Release pendingUpdate;
+    private WebView web;
+    private ProgressBar progress;
+    private ValueCallback<Uri[]> uploadCallback;
+    private String origin;
+    private boolean playerListenerRegistered;
+    private String startingOrigin;
+    private MediaController controller;
+    private JSONObject offlineState;
+    private long offlineAt;
+    private ListenableFuture<MediaController> controllerFuture;
+    private android.widget.FrameLayout content;
+    private View setup;
+    /** Seite aus einer Benachrichtigung, die nach dem Laden des Servers geöffnet wird. */
+    private String openPath;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(Color.rgb(10, 12, 17));
+        getWindow().setNavigationBarColor(Color.rgb(10, 12, 17));
+        web = new WebView(this);
+        progress = new ProgressBar(this);
+        progress.setIndeterminate(true);
+        // Keine eigene Leiste: Serveradresse, Update und Neu laden stehen in der Weboberfläche unter Einstellungen.
+        content = new android.widget.FrameLayout(this);
+        content.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(90, 90, android.view.Gravity.CENTER);
+        content.addView(progress, lp);
+        setContentView(content);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setSupportMultipleWindows(true);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (isSameOrigin(uri)) return false;
+                if (request.isForMainFrame() && ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+                    catch (Exception e) { Toast.makeText(MainActivity.this, "Kein Browser verfügbar", Toast.LENGTH_SHORT).show(); }
+                }
+                return true;
+            }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                progress.setVisibility(View.VISIBLE);
+                ReadAlong.close();
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                progress.setVisibility(View.GONE);
+            }
+            @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                handler.cancel();
+                new AlertDialog.Builder(MainActivity.this).setTitle("Unsichere Verbindung")
+                    .setMessage("Das Zertifikat ist ungültig. Die Seite wird nicht geöffnet.")
+                    .setPositiveButton("OK", null).show();
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                if (request.isForMainFrame()) new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Server nicht erreichbar").setMessage("Adresse oder Netzwerk prüfen.")
+                    .setPositiveButton("Erneut versuchen", (d, w) -> web.reload())
+                    .setNegativeButton("Serveradresse", (d, w) -> promptForServer()).show();
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                if (!isUserGesture) return false;
+                WebView popup = new WebView(MainActivity.this);
+                popup.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                        Uri link = request.getUrl();
+                        if ("https".equals(link.getScheme()) || "http".equals(link.getScheme())) {
+                            try { startActivity(new Intent(Intent.ACTION_VIEW, link)); }
+                            catch (Exception e) { Toast.makeText(MainActivity.this, "Kein Browser verfügbar", Toast.LENGTH_SHORT).show(); }
+                        }
+                        v.post(v::destroy);
+                        return true;
+                    }
+                });
+                ((WebView.WebViewTransport) resultMsg.obj).setWebView(popup);
+                resultMsg.sendToTarget();
+                return true;
+            }
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (uploadCallback != null) uploadCallback.onReceiveValue(null);
+                uploadCallback = callback;
+                try { startActivityForResult(params.createIntent(), FILE_PICKER_REQUEST); return true; }
+                catch (Exception e) { uploadCallback = null; return false; }
+            }
+        });
+        web.setDownloadListener((url, agent, disposition, type, size) -> {
+            Uri uri = Uri.parse(url);
+            if (!isSameOrigin(uri) || !"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme())) return;
+            try {
+                DownloadManager.Request req = new DownloadManager.Request(uri);
+                req.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) == null ? "" : CookieManager.getInstance().getCookie(url));
+                req.setMimeType(type);
+                req.setTitle(android.webkit.URLUtil.guessFileName(url, disposition, type));
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, android.webkit.URLUtil.guessFileName(url, disposition, type));
+                ((DownloadManager)getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
+                Toast.makeText(this, "Download gestartet", Toast.LENGTH_SHORT).show();
+            } catch (Exception e) { Toast.makeText(this, "Download fehlgeschlagen", Toast.LENGTH_LONG).show(); }
+        });
+        openPath = notificationPath(getIntent());
+        String saved = savedServer();
+        if (saved == null) promptForServer(); else loadServer(saved);
+    }
+
+    private static String notificationPath(Intent intent) {
+        if (intent == null || !Notifier.ACTION_OPEN.equals(intent.getAction())) return null;
+        String path = intent.getStringExtra(Notifier.EXTRA_PATH);
+        return Notifier.safePath(path) ? path : null;
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String path = notificationPath(intent);
+        if (path != null && origin != null && setup == null) web.loadUrl(origin + path);
+    }
+
+    /** Benachrichtigungen ein: ab Android 13 zuerst die Erlaubnis holen. */
+    private void enableNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, NOTIFY_REQUEST);
+            return;
+        }
+        String cookie = CookieManager.getInstance().getCookie(origin + "/api/push/app");
+        Notifier.enable(this, origin, cookie == null ? "" : cookie);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != NOTIFY_REQUEST || origin == null) return;
+        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) enableNotifications();
+        else {
+            Notifier.markAsked(this);
+            Notifier.error = "Android blockiert die Benachrichtigungen der App. Erlaube sie in den Android-Einstellungen unter Apps → AudioBook Wizarrd → Benachrichtigungen.";
+        }
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /** Gespeicherte Serveradresse. Version 2.0 las sie aus einer Datei, die nach dem Paketnamen der Klasse heisst;
+     *  seit der Umbenennung des Pakets liegt die alte Adresse unter «MainActivity». Darum alle Orte prüfen. */
+    private String savedServer() {
+        for (android.content.SharedPreferences p : new android.content.SharedPreferences[] {
+                getSharedPreferences("abw", MODE_PRIVATE), getPreferences(MODE_PRIVATE), getSharedPreferences("MainActivity", MODE_PRIVATE) }) {
+            String v = p.getString("server", null);
+            if (v != null && normalize(v) != null) return v;
+        }
+        return null;
+    }
+
+    private void removePlayerListener() {
+        if (playerListenerRegistered) {
+            WebViewCompat.removeWebMessageListener(web, "ABWAndroid");
+            playerListenerRegistered = false;
+        }
+    }
+
+    private void registerPlayerListener(String allowedOrigin) {
+        // Inject only into this origin; the callback also rejects messages from iframes.
+        WebViewCompat.addWebMessageListener(web, "ABWAndroid", Collections.singleton(allowedOrigin),
+            (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                if (!isMainFrame || !allowedOrigin.equals(origin) || !isSameOrigin(sourceOrigin)) return;
+                String data = message.getData();
+                if (data == null || data.length() > 4096) return;
+                runOnUiThread(() -> {
+                    if (!allowedOrigin.equals(origin) || web.getUrl() == null || !isSameOrigin(Uri.parse(web.getUrl()))) return;
+                    if (data.matches("[1-9][0-9]*")) {
+                        try {
+                            int bookId = Integer.parseInt(data);
+                            String cookie = CookieManager.getInstance().getCookie(origin + "/api/player/start");
+                            startingOrigin = origin;
+                            startService(new Intent(this, PlaybackService.class)
+                                .setAction(PlaybackService.ACTION_PLAY_BOOK)
+                                .putExtra(PlaybackService.EXTRA_ORIGIN, origin)
+                                .putExtra(PlaybackService.EXTRA_COOKIE, cookie == null ? "" : cookie)
+                                .putExtra(PlaybackService.EXTRA_BOOK, bookId));
+                            connectController();
+                        } catch (NumberFormatException ignored) { /* Not a valid book ID. */ }
+                        return;
+                    }
+                    try {
+                        JSONObject command = new JSONObject(data);
+                        String action = command.getString("action");
+                        if ("play".equals(action)) {
+                            int bookId = command.optInt("bookId", 0);
+                            double speed = command.optDouble("speed", 1);
+                            boolean autoplay = command.optBoolean("autoplay", true);
+                            if (bookId <= 0) return;
+                            String cookie = CookieManager.getInstance().getCookie(origin + "/api/player/start");
+                            startingOrigin = origin;
+                            startService(new Intent(this, PlaybackService.class)
+                                .setAction(PlaybackService.ACTION_PLAY_BOOK)
+                                .putExtra(PlaybackService.EXTRA_ORIGIN, origin)
+                                .putExtra(PlaybackService.EXTRA_COOKIE, cookie == null ? "" : cookie)
+                                .putExtra(PlaybackService.EXTRA_BOOK, bookId)
+                                .putExtra(PlaybackService.EXTRA_SPEED, (float) (speed >= 0.5 && speed <= 3 ? speed : 1))
+                                .putExtra(PlaybackService.EXTRA_AUTOPLAY, autoplay));
+                            connectController();
+                        } else if ("server".equals(action)) {
+                            promptForServer();
+                        } else if ("update".equals(action)) {
+                            checkUpdate(true);
+                        } else if ("reload".equals(action)) {
+                            web.reload();
+                        } else if ("settings".equals(action)) {
+                            PlayerPrefs.saveSettings(this, command);
+                        } else if ("offlineSetup".equals(action)) {
+                            OfflineStore.saveSetup(this, command.optString("network", ""), command.optInt("limitGb", 0));
+                            syncOffline(false);
+                        } else if ("offlinePin".equals(action)) {
+                            int bookId = command.optInt("bookId", 0);
+                            if (bookId <= 0) return;
+                            OfflineStore.setPinned(this, bookId, command.optBoolean("pinned", true));
+                            syncOffline(false);
+                        } else if ("offlineDelete".equals(action)) {
+                            int bookId = command.optInt("bookId", 0);
+                            PlaybackService service = PlaybackService.instance;
+                            if (bookId <= 0) return;
+                            // Das laufende Offline-Buch: erst anhalten und den Stand senden, dann die Dateien löschen
+                            if (service != null && service.bookId() == bookId && service.offlinePlaying()) service.stopBook();
+                            OfflineStore.delete(this, bookId);
+                            OfflineStore.dismiss(this, bookId);
+                        } else if ("notify".equals(action)) {
+                            if (command.optBoolean("on", false)) enableNotifications();
+                            else {
+                                String cookie = CookieManager.getInstance().getCookie(origin + "/api/push/app");
+                                Notifier.disable(this, origin, cookie == null ? "" : cookie);
+                            }
+                        } else if ("notifyPoll".equals(action)) {
+                            new Thread(() -> Notifier.poll(this)).start();
+                        } else if ("offlineSync".equals(action)) {
+                            syncOffline(false);
+                        } else if ("ack".equals(action)) {
+                            org.json.JSONArray ids = command.optJSONArray("ids");
+                            if (ids != null) PlayerPrefs.ackFinished(this, ids);
+                        } else if ("sleep".equals(action) || "extend".equals(action)) {
+                            PlaybackService service = PlaybackService.instance;
+                            if (service == null) return;
+                            int minutes = Math.max(1, Math.min(240, command.optInt("minutes", 30)));
+                            if ("extend".equals(action)) service.extendSleep(minutes);
+                            else service.setSleep(command.optString("mode", "off"), minutes);
+                        } else if ("readAlong".equals(action)) {
+                            int bookId = command.optInt("bookId", 0);
+                            if (command.optBoolean("on", false) && bookId > 0) {
+                                String cookie = CookieManager.getInstance().getCookie(origin + "/api/player/book/" + bookId + "/ebook-text");
+                                ReadAlong.open(this, origin, cookie == null ? "" : cookie, bookId);
+                            } else ReadAlong.close();
+                        } else if ("readAlongText".equals(action)) {
+                            replyProxy.postMessage(ReadAlong.section(command.optInt("section", -1)).toString());
+                        } else if ("readAlongSeek".equals(action)) {
+                            PlaybackService service = PlaybackService.instance;
+                            long at = ReadAlong.timeAt(command.optInt("section", -1), command.optInt("offset", -1));
+                            if (service != null && at >= 0) service.seekBook(at);
+                        } else if ("readAlongModel".equals(action)) {
+                            String model = command.optString("model", "");
+                            String op = command.optString("op", "");
+                            if ("use".equals(op)) ReadAlong.useModel(this, model);
+                            else if ("download".equals(op)) ReadAlong.downloadModel(this, model, () -> {});
+                            else if ("delete".equals(op)) ReadAlong.deleteModel(this, model);
+                        } else if ("state".equals(action)) {
+                            connectController();
+                            replyProxy.postMessage(playerState().toString());
+                        } else if ("stop".equals(action)) {
+                            if (activePlayer() != null || allowedOrigin.equals(startingOrigin)) {
+                                startingOrigin = null;
+                                startService(new Intent(this, PlaybackService.class).setAction(PlaybackService.ACTION_STOP));
+                            }
+                        } else {
+                            MediaController player = activePlayer();
+                            if (player == null) return;
+                            switch (action) {
+                                case "toggle":
+                                    if (player.isPlaying()) player.pause(); else player.play();
+                                    break;
+                                case "seek": {
+                                    Object value = command.get("positionMs");
+                                    if (!(value instanceof Number)) return;
+                                    double position = ((Number) value).doubleValue();
+                                    if (!Double.isFinite(position) || position < 0 || position > 365d * 24 * 3600 * 1000 || position != Math.floor(position)) return;
+                                    long[] offsets = trackOffsets(player);
+                                    if (offsets.length == 0) return;
+                                    long target = Math.min((long) position, bookDuration(player, offsets));
+                                    player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+                                    break;
+                                }
+                                case "skip": {
+                                    Object value = command.get("seconds");
+                                    if (!(value instanceof Number)) return;
+                                    double seconds = ((Number) value).doubleValue();
+                                    if (!Double.isFinite(seconds) || Math.abs(seconds) > 300) return;
+                                    long[] offsets = trackOffsets(player);
+                                    if (offsets.length == 0) return;
+                                    long duration = bookDuration(player, offsets);
+                                    long current = PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+                                    long target = Math.max(0, Math.min(duration, current + (long) seconds * 1000));
+                                    player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+                                    break;
+                                }
+                                case "speed": {
+                                    Object value = command.get("rate");
+                                    if (!(value instanceof Number)) return;
+                                    double rate = ((Number) value).doubleValue();
+                                    if (!Double.isFinite(rate) || rate < 0.5 || rate > 3) return;
+                                    player.setPlaybackSpeed((float) rate);
+                                    PlayerPrefs.saveSpeed(this, command.optInt("bookId", 0), (float) rate);
+                                    break;
+                                }
+                                default: break;
+                            }
+                        }
+                    } catch (Exception ignored) { /* Ignore malformed or unsupported commands. */ }
+                });
+            });
+        playerListenerRegistered = true;
+    }
+    private void connectController() {
+        if (controller != null || controllerFuture != null || isFinishing() || isDestroyed()) return;
+        SessionToken token = new SessionToken(this, new ComponentName(this, PlaybackService.class));
+        ListenableFuture<MediaController> future = new MediaController.Builder(this, token).buildAsync();
+        controllerFuture = future;
+        future.addListener(() -> {
+            if (controllerFuture != future) return;
+            try { controller = future.get(); }
+            catch (Exception ignored) { controllerFuture = null; }
+        }, ContextCompat.getMainExecutor(this));
+    }
+    private MediaController activePlayer() {
+        if (controller == null || controller.getMediaItemCount() == 0) return null;
+        MediaItem item = controller.getCurrentMediaItem();
+        Bundle extras = item == null ? null : item.mediaMetadata.extras;
+        if (extras == null || !origin.equals(extras.getString("serverOrigin", ""))) return null;
+        // Some Media3 controllers omit local playback URIs; when present verify them too (offline: only our own folder).
+        if (item.localConfiguration != null && !isSameOrigin(item.localConfiguration.uri) && !isOwnFile(item.localConfiguration.uri)) return null;
+        return controller;
+    }
+    private static long[] trackOffsets(MediaController player) {
+        long[] offsets = new long[player.getMediaItemCount()];
+        for (int i = 0; i < offsets.length; i++) {
+            Bundle extras = player.getMediaItemAt(i).mediaMetadata.extras;
+            offsets[i] = extras == null ? 0 : Math.max(0, extras.getLong("bookOffsetMs", 0));
+        }
+        return offsets;
+    }
+    private static long bookDuration(MediaController player, long[] offsets) {
+        long[] durations = new long[offsets.length];
+        long declared = 0;
+        for (int i = 0; i < offsets.length; i++) {
+            Bundle extras = player.getMediaItemAt(i).mediaMetadata.extras;
+            if (extras != null) {
+                durations[i] = Math.max(0, extras.getLong("trackDurationMs", 0));
+                declared = Math.max(declared, extras.getLong("bookDurationMs", 0));
+            }
+        }
+        return PlaybackPosition.totalMs(offsets, durations, declared);
+    }
+    private JSONObject playerState() {
+        JSONObject state = new JSONObject();
+        MediaController player = activePlayer();
+        MediaItem item = player == null ? null : player.getCurrentMediaItem();
+        Bundle extras = item == null ? null : item.mediaMetadata.extras;
+        String cover = extras == null ? "" : extras.getString("coverUrl", "");
+        if (!cover.matches("/api/cover/[A-Za-z0-9_-]{1,128}")) cover = "";
+        long[] offsets = player == null ? new long[0] : trackOffsets(player);
+        long duration = player == null ? 0 : bookDuration(player, offsets);
+        long position = player == null ? 0 : PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+        try {
+            state.put("type", "playerState");
+            state.put("active", player != null);
+            state.put("playing", player != null && player.isPlaying());
+            state.put("title", item == null || item.mediaMetadata.title == null ? "" : item.mediaMetadata.title.toString());
+            state.put("author", item == null || item.mediaMetadata.artist == null ? "" : item.mediaMetadata.artist.toString());
+            state.put("coverUrl", cover);
+            state.put("positionMs", duration > 0 ? Math.min(position, duration) : position);
+            state.put("durationMs", duration);
+            state.put("speed", player == null ? 1 : player.getPlaybackParameters().speed);
+            // Bridge 2: Timer, Sync-Stand und fertig gehörte Bücher für die neue Oberfläche
+            // Bridge 4: Offline-Bücher mit Assistent, Anheften und Löschen
+            // Bridge 5: Buch laden ohne Abspielen ("autoplay": false)
+            // Bridge 6: Benachrichtigungen der App
+            // Bridge 7: Mitlesen im E-Book (Spracherkennung im Gerät)
+            state.put("bridge", 7);
+            state.put("readAlong", ReadAlong.state(this));
+            state.put("notify", Notifier.status(this));
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (offlineState == null || now - offlineAt > 2000) { offlineState = OfflineStore.status(this); offlineAt = now; }
+            state.put("offline", offlineState);
+            state.put("finished", PlayerPrefs.finished(this));
+            PlaybackService service = PlaybackService.instance;
+            if (service != null) {
+                state.put("bookId", service.bookId());
+                state.put("loading", service.loading);
+                state.put("error", service.error);
+                state.put("syncedAt", service.syncedAt);
+                state.put("pending", service.pending());
+                JSONObject sleep = new JSONObject();
+                sleep.put("mode", service.sleepMode());
+                sleep.put("remainingMs", service.sleepTarget() >= 0 ? JSONObject.NULL : service.sleepRemaining() >= 0 ? (Object) service.sleepRemaining() : JSONObject.NULL);
+                sleep.put("targetMs", service.sleepTarget() >= 0 ? (Object) service.sleepTarget() : JSONObject.NULL);
+                state.put("sleep", sleep);
+            }
+        } catch (org.json.JSONException ignored) { /* Primitive values cannot fail serialization. */ }
+        return state;
+    }
+    private static String normalize(String text) {
+        try {
+            Uri u = Uri.parse(text.trim());
+            String scheme = u.getScheme();
+            String host = u.getHost();
+            if (host == null || u.getEncodedAuthority() == null || u.getEncodedAuthority().contains("@") || !("https".equals(scheme) || "http".equals(scheme))) return null;
+            if ("http".equals(scheme) && !privateHost(host)) return null;
+            if (u.getPort() < -1 || u.getPort() > 65535) return null;
+            return scheme + "://" + host + (u.getPort() == -1 ? "" : ":" + u.getPort());
+        } catch (Exception e) { return null; }
+    }
+    private static boolean privateHost(String host) {
+        if ("localhost".equalsIgnoreCase(host)) return true;
+        // No DNS-based exception: avoid allowing a public hostname that resolves to a private address today.
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) return false;
+        try {
+            int[] p = new int[4];
+            for (int i = 0; i < 4; i++) {
+                if (!parts[i].matches("[0-9]{1,3}")) return false;
+                p[i] = Integer.parseInt(parts[i]);
+                if (p[i] > 255) return false;
+            }
+            return p[0] == 10 || p[0] == 192 && p[1] == 168 || p[0] == 172 && p[1] >= 16 && p[1] <= 31;
+        } catch (NumberFormatException e) { return false; }
+    }
+    private boolean isOwnFile(Uri uri) {
+        if (!"file".equals(uri.getScheme()) || uri.getPath() == null) return false;
+        try {
+            return new java.io.File(uri.getPath()).getCanonicalPath().startsWith(OfflineStore.root(this).getCanonicalPath() + "/");
+        } catch (java.io.IOException e) { return false; }
+    }
+    /** Offline-Abgleich mit der Sitzung der Weboberfläche (Plan holen, löschen, laden, offline Gehörtes senden). */
+    private void syncOffline(boolean afterFinish) {
+        if (origin == null) return;
+        offlineState = null;
+        String cookie = CookieManager.getInstance().getCookie(origin + "/api/player/offline/plan");
+        if (cookie != null && !cookie.isEmpty()) OfflineStore.sync(this, origin, cookie, afterFinish);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        syncOffline(false);
+        Notifier.ensureScheduled(this);
+        if (pendingUpdate != null && getPackageManager().canRequestPackageInstalls()) startUpdate(pendingUpdate);
+        else if (origin != null) checkUpdate(false);
+    }
+    private boolean isSameOrigin(Uri uri) {
+        if (origin == null || uri.getHost() == null) return false;
+        String current = normalize(uri.toString());
+        return origin.equals(current);
+    }
+    /** Eigene Seite im Stil der Weboberfläche statt eines Systemdialogs. */
+    private void promptForServer() {
+        if (setup != null) { setup.setVisibility(View.VISIBLE); return; }
+        final int bg = Color.rgb(10, 12, 17), surface = Color.rgb(18, 21, 29), line = Color.rgb(39, 44, 58);
+        final int text = Color.rgb(236, 238, 244), muted = Color.rgb(154, 163, 181), faint = Color.rgb(107, 116, 135);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(48), dp(24), dp(32));
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        icon.setImageResource(R.drawable.icon);
+        icon.setClipToOutline(true);
+        icon.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(20)); }
+        });
+        box.addView(icon, new android.widget.LinearLayout.LayoutParams(dp(88), dp(88)));
+
+        android.widget.TextView title = label("AudioBook Wizarrd", 26, text);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setGravity(android.view.Gravity.CENTER);
+        box.addView(title, wide(dp(20)));
+        android.widget.TextView lead = label("Verbinde die App mit deinem Server.", 15, muted);
+        lead.setGravity(android.view.Gravity.CENTER);
+        box.addView(lead, wide(dp(6)));
+
+        box.addView(label("Serveradresse", 13, muted), wide(dp(36)));
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        input.setHint("https://abw.dein-server.ch");
+        input.setTextColor(text);
+        input.setHintTextColor(faint);
+        input.setTextSize(16);
+        input.setPadding(dp(16), dp(14), dp(16), dp(14));
+        input.setBackground(rounded(surface, line));
+        String saved = savedServer();
+        input.setText(saved == null ? "" : saved);
+        box.addView(input, wide(dp(8)));
+
+        android.widget.TextView error = label("", 13, Color.rgb(255, 107, 107));
+        error.setVisibility(View.GONE);
+        box.addView(error, wide(dp(8)));
+        box.addView(label("Unterwegs brauchst du eine HTTPS-Adresse. Im WLAN zu Hause geht auch die LAN-Adresse, "
+            + "zum Beispiel http://192.168.1.5:8790.", 13, faint), wide(dp(8)));
+
+        android.widget.TextView connect = label("Verbinden", 16, Color.WHITE);
+        connect.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        connect.setGravity(android.view.Gravity.CENTER);
+        connect.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), rounded(Color.rgb(124, 92, 255), 0), null));
+        android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(-1, dp(52));
+        clp.topMargin = dp(28);
+        box.addView(connect, clp);
+        Runnable submit = () -> {
+            String valid = normalize(input.getText().toString());
+            if (valid == null) {
+                error.setText("Bitte eine HTTPS-Adresse eingeben oder eine LAN-Adresse mit http://.");
+                error.setVisibility(View.VISIBLE);
+                return;
+            }
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(), 0);
+            closeSetup();
+            loadServer(valid);
+        };
+        connect.setOnClickListener(v -> submit.run());
+        input.setOnEditorActionListener((v, id, e) -> { submit.run(); return true; });
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { error.setVisibility(View.GONE); }
+            @Override public void afterTextChanged(android.text.Editable e) {}
+        });
+        if (origin != null) {
+            android.widget.TextView cancel = label("Abbrechen", 15, muted);
+            cancel.setGravity(android.view.Gravity.CENTER);
+            cancel.setPadding(0, dp(14), 0, dp(14));
+            cancel.setOnClickListener(v -> closeSetup());
+            box.addView(cancel, wide(dp(8)));
+        }
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bg);
+        scroll.setClickable(true);
+        android.widget.FrameLayout.LayoutParams blp = new android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER);
+        android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
+        holder.addView(box, blp);
+        scroll.addView(holder, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setup = scroll;
+        content.addView(setup, new android.widget.FrameLayout.LayoutParams(-1, -1));
+    }
+    private void closeSetup() {
+        if (setup == null) return;
+        content.removeView(setup);
+        setup = null;
+    }
+    private android.widget.TextView label(String value, int sp, int color) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(value);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        return t;
+    }
+    private android.widget.LinearLayout.LayoutParams wide(int top) {
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = top;
+        return lp;
+    }
+    private android.graphics.drawable.GradientDrawable rounded(int fill, int stroke) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(dp(12));
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        return d;
+    }
+    private void loadServer(String url) {
+        String valid = normalize(url);
+        if (valid == null) { promptForServer(); return; }
+        removePlayerListener();
+        startingOrigin = null;
+        if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
+        controllerFuture = null;
+        controller = null;
+        origin = valid;
+        getSharedPreferences("abw", MODE_PRIVATE).edit().putString("server", valid).apply();
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            // No unsafe bridge fallback: open the site in the regular browser instead.
+            web.loadUrl("about:blank");
+            Toast.makeText(this, "WebView zu alt: im Browser öffnen", Toast.LENGTH_LONG).show();
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(valid + "/"))); }
+            catch (Exception e) { Toast.makeText(this, "Kein Browser verfügbar", Toast.LENGTH_LONG).show(); }
+            return;
+        }
+        registerPlayerListener(valid);
+        // Benachrichtigungen gehören zu einem Server: bei einem anderen Server neu einschalten
+        String notifyOrigin = Notifier.origin(this);
+        if (notifyOrigin != null && !notifyOrigin.equals(valid)) Notifier.forget(this);
+        web.loadUrl(valid + (openPath != null ? openPath : "/"));
+        openPath = null;
+        syncOffline(false);
+        checkUpdate(false);
+    }
+    /** Neue App-Version aus den GitHub-Releases suchen; automatisch nur alle paar Stunden. */
+    private void checkUpdate(boolean manual) {
+        if (!Updater.enabled()) { if (manual) toast("Diese App-Fassung hat keine Update-Quelle"); return; }
+        if (!manual && !Updater.due(this)) return;
+        new Thread(() -> {
+            try {
+                Updater.Release release = Updater.latest(this);
+                if (release == null || release.code <= Updater.installedCode(this)) {
+                    if (manual) toast("Die App ist aktuell");
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    new AlertDialog.Builder(this).setTitle("Neue App-Version " + release.name)
+                        .setMessage("Die App lädt die neue Version von GitHub und installiert sie. Eine laufende Wiedergabe stoppt dabei kurz.")
+                        .setPositiveButton("Aktualisieren", (d, w) -> startUpdate(release))
+                        .setNegativeButton("Später", null).show();
+                });
+            } catch (Exception e) { if (manual) toast("Update-Prüfung nicht möglich"); /* Sonst normale Nutzung. */ }
+        }).start();
+    }
+    private void startUpdate(Updater.Release release) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            // Einmalig: Android muss der App erlauben, Updates zu installieren. Danach geht es in onResume weiter.
+            pendingUpdate = release;
+            new AlertDialog.Builder(this).setTitle("Installieren erlauben")
+                .setMessage("Android fragt einmal, ob diese App Updates installieren darf. Schalte «Dieser Quelle vertrauen» ein und kehre dann zurück.")
+                .setPositiveButton("Weiter", (d, w) -> {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+                    catch (Exception e) { pendingUpdate = null; toast("Einstellung nicht gefunden"); }
+                })
+                .setNegativeButton("Abbrechen", (d, w) -> pendingUpdate = null).show();
+            return;
+        }
+        pendingUpdate = null;
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setMax(100);
+        bar.setPadding(dp(24), dp(16), dp(24), 0);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Update wird geladen").setView(bar).setCancelable(false).show();
+        new Thread(() -> {
+            try {
+                Updater.install(this, release, percent -> runOnUiThread(() -> {
+                    if (percent >= 0) { bar.setIndeterminate(false); bar.setProgress(percent); }
+                }));
+                runOnUiThread(dialog::dismiss);
+            } catch (Exception e) {
+                runOnUiThread(() -> { dialog.dismiss(); toast("Update fehlgeschlagen: " + e.getMessage()); });
+            }
+        }).start();
+    }
+
+    private void toast(String text) {
+        runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_SHORT).show());
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == FILE_PICKER_REQUEST && uploadCallback != null) {
+            uploadCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            uploadCallback = null;
+        }
+    }
+    @Override public void onBackPressed() {
+        if (setup != null && origin != null) closeSetup();
+        else if (setup == null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+    @Override protected void onStop() {
+        // Mitlesen nur bei sichtbarer Ansicht; die Oberfläche meldet sich beim Zurückkommen wieder an
+        ReadAlong.close();
+        super.onStop();
+    }
+    @Override protected void onDestroy() {
+        removePlayerListener();
+        if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
+        web.destroy(); super.onDestroy();
+    }
+}

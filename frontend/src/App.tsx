@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  BarChart3, Bell, BookmarkCheck, CalendarDays, ClipboardCheck, Compass, Headphones, History, LibraryBig, ListChecks, LogOut, Moon,
-  PenLine, Send, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, WandSparkles, Wrench, type LucideIcon, Languages } from 'lucide-react'
-import { api, useData } from './api'
+  ArrowDownToLine, BarChart3, Bell, CalendarDays, ClipboardCheck, Compass, Headphones, History, LibraryBig, ListChecks, LogOut, Moon,
+  PenLine, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, WandSparkles, Wrench, type LucideIcon, Languages } from 'lucide-react'
+import { api, clearCache, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
 import SeriesDetailPage from './pages/SeriesDetailPage'
@@ -22,6 +22,10 @@ import { InvitePage } from './Invite'
 import NotificationsPage from './pages/NotificationsPage'
 import RatingsPage from './pages/RatingsPage'
 import ToReadPage from './pages/ToReadPage'
+import HoerenPage from './pages/HoerenPage'
+import SharePage from './pages/SharePage'
+import PlayerHost from './player/host'
+import { DownloadsPage } from './player/offline'
 import { NotificationBell } from './Notifications'
 import { SetupWizard, type SetupState } from './SetupWizard'
 import { MeContext, useAdmin, useMe, type Me } from './session'
@@ -30,15 +34,14 @@ import { setUiLang, t, uiLang } from './i18n'
 
 type CountKey = 'review' | 'ratings' | 'notes'
 type Counts = Record<CountKey, number> & { reviewUsers: number }
-interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; also?: string[] }
-interface Area { key: string; label: string; icon: LucideIcon; items: Item[]; admin?: boolean }
+interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; also?: string[]; same?: string[] }
+interface Area { key: string; label: string; icon: LucideIcon; items: Item[]; admin?: boolean; app?: boolean }
 
 /** Bereiche nach Tätigkeit (Vorschlag 1 mit Seitenleiste). Jedes Register hat eine eigene Adresse. */
 const AREAS: Area[] = [
   { key: 'hoeren', label: t('Hören'), icon: Headphones, items: [
-    { to: '/to-read', label: t('To Read'), icon: BookmarkCheck },
-    { to: '/bewertungen', label: t('Bewerten'), icon: Star, count: 'ratings' },
-    { to: '/to-read/empfehlen', label: t('Weiterempfehlen'), icon: Send },
+    // To Read steht in der Übersicht, Bewerten und Weiterempfehlen erreicht man über die Knöpfe darunter
+    { to: '/hoeren', label: t('Übersicht'), icon: Headphones, count: 'ratings', also: ['/stelle/', '/to-read'], same: ['/bewertungen'] },
   ] },
   { key: 'bibliothek', label: t('Bibliothek'), icon: LibraryBig, items: [
     { to: '/', label: t('Serien'), icon: LibraryBig, also: ['/serie/'] },
@@ -53,28 +56,46 @@ const AREAS: Area[] = [
     { to: '/benachrichtigungen', label: t('Meldungen'), icon: Bell, count: 'notes' },
     { to: '/kalender', label: t('Kalender'), icon: CalendarDays },
   ] },
-  { key: 'rueckblick', label: t('Rückblick'), icon: BarChart3, items: [
-    { to: '/hoerverlauf', label: t('Hörverlauf'), icon: History },
+  { key: 'hoerverlauf', label: t('Hörverlauf'), icon: History, items: [
+    { to: '/hoerverlauf', label: t('Hörverlauf'), icon: History, also: ['/rueckblick'] },
+  ] },
+  // Handy/Tablet: über das Profilmenü
+  { key: 'statistik', label: t('Statistik'), icon: BarChart3, items: [
     { to: '/statistik', label: t('Statistik'), icon: BarChart3 },
+  ] },
+  // Nur in der Android-App: Bücher auf dem Gerät
+  { key: 'downloads', label: t('Downloads'), icon: ArrowDownToLine, app: true, items: [
+    { to: '/downloads', label: t('Downloads'), icon: ArrowDownToLine },
+  ] },
+  // Nur über das Profilmenü erreichbar
+  { key: 'bewertungen', label: t('Bewertungen'), icon: Star, items: [
     { to: '/bewertungen/meine', label: t('Meine Bewertungen'), icon: Star },
     { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags },
   ] },
+  // Handy/Tablet: Schraubenschlüssel im Kopf statt eigenem Platz in der unteren Leiste
   { key: 'werkstatt', label: t('Werkstatt'), icon: Wrench, admin: true, items: [
     { to: '/pruefen', label: t('Prüfen'), icon: ClipboardCheck, count: 'review' },
     { to: '/aufgaben', label: t('Aufgaben'), icon: ListChecks },
   ] },
 ]
 
-/** Untere Leiste (Handy/Tablet). Administratoren erreichen «Neu» über die Glocke. */
-const BAR_ADMIN = ['hoeren', 'bibliothek', 'entdecken', 'rueckblick', 'werkstatt']
-const BAR_USER = ['hoeren', 'bibliothek', 'entdecken', 'neu', 'rueckblick']
+/** In der Android-App (Brücke vorhanden) statt im Browser. */
+const inApp = typeof window.ABWAndroid?.postMessage === 'function'
+
+/** Untere Leiste (Handy/Tablet), «Hören» gross in der Mitte. «Neu» erreicht man über die Glocke, die Werkstatt über den Kopf.
+ *  Rechts in der App «Downloads», im Browser «Statistik» (in der App über das Profilmenü). */
+const BAR = ['bibliothek', 'entdecken', 'hoeren', 'hoerverlauf', inApp ? 'downloads' : 'statistik']
+const MIDDLE = 'hoeren'
 
 const COUNT_LABEL: Record<CountKey, string> = { review: t('offene Entscheidungen und Trefferwahlen'), ratings: t('unbewertete Bücher'), notes: t('ungelesene Meldungen') }
+
+/** Beim Laden ohne Adresse geöffnet (Startbildschirm, App): dann zuerst «Hören». */
+let openedBare = window.location.pathname === '/' && !window.location.search
 
 /** Zuletzt besuchtes Register je Bereich: ein Tipp auf den Bereich in der unteren Leiste führt dorthin zurück. */
 const lastVisit: Record<string, string> = {}
 
-const isOn = (it: Item, pathname: string) => pathname === it.to || !!it.also?.some(p => pathname.startsWith(p))
+const isOn = (it: Item, pathname: string) => pathname === it.to || !!it.same?.includes(pathname) || !!it.also?.some(p => pathname.startsWith(p))
 const areaOf = (areas: Area[], pathname: string) => areas.find(a => a.items.some(it => isOn(it, pathname)))
 
 /** Fragt, ob eine Anmeldung nötig ist; zeigt bis dahin nichts und danach Anmeldung oder Anwendung. */
@@ -118,9 +139,12 @@ function Shell() {
   const admin = useAdmin()
   const { pathname } = useLocation()
   const counts = useCounts(admin)
-  const areas = AREAS.filter(a => admin || !a.admin)
+  const areas = AREAS.filter(a => (admin || !a.admin) && (inApp || !a.app))
   const area = areaOf(areas, pathname)
   useEffect(() => { if (area) lastVisit[area.key] = pathname }, [area, pathname])
+  // Wer die App ohne Adresse öffnet, landet bei «Hören»; die Serien stehen weiter unter /
+  const navigate = useNavigate()
+  useEffect(() => { if (openedBare && window.location.pathname === '/') navigate('/hoeren', { replace: true }); openedBare = false }, [navigate])
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -141,6 +165,7 @@ function Shell() {
             <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight">{t('AudioBook Wizarrd')}</span>
           </NavLink>
           <div className="flex-1" />
+          {admin && <WorkshopLink counts={counts} on={area?.key === 'werkstatt'} />}
           <NotificationBell />
           <ProfileMenu theme={theme} setTheme={setTheme} />
         </div>
@@ -159,8 +184,10 @@ function Shell() {
             <Route path="/entdecken" element={<DiscoverPage tab="foryou" />} />
             <Route path="/entdecken/autoren" element={<DiscoverPage tab="authors" />} />
             <Route path="/entdecken/toplisten" element={<DiscoverPage tab="top" />} />
-            <Route path="/to-read" element={<ToReadPage tab="list" />} />
-            <Route path="/to-read/empfehlen" element={<ToReadPage tab="recommend" />} />
+            <Route path="/hoeren" element={<HoerenPage />} />
+            <Route path="/stelle/:token" element={<SharePage />} />
+            <Route path="/to-read" element={<Navigate to="/hoeren" replace />} />
+            <Route path="/to-read/empfehlen" element={<ToReadPage />} />
             <Route path="/bewertungen" element={<RatingsPage tab="open" />} />
             <Route path="/bewertungen/meine" element={<RatingsPage tab="mine" />} />
             <Route path="/bewertungen/tags" element={<RatingsPage tab="tags" />} />
@@ -169,6 +196,7 @@ function Shell() {
             {admin && <Route path="/pruefen" element={<ReviewPage />} />}
             {admin && <Route path="/aufgaben" element={<TasksPage />} />}
             <Route path="/statistik" element={<StatsPage />} />
+            {inApp && <Route path="/downloads" element={<DownloadsPage />} />}
             <Route path="/hoerverlauf" element={<ListeningPage />} />
             <Route path="/rueckblick" element={<WrappedPage />} />
             <Route path="/einstellungen" element={<SettingsPage />} />
@@ -176,7 +204,8 @@ function Shell() {
           </Routes>
         </div>
       </div>
-      <BottomBar areas={areas} counts={counts} admin={admin} current={area?.key} />
+      <PlayerHost />
+      <BottomBar areas={areas} counts={counts} current={area?.key} />
     </div>
   )
 }
@@ -237,29 +266,43 @@ function AreaTabs({ area, counts }: { area: Area; counts: Counts }) {
   )
 }
 
-/** Untere Leiste für Handy und Tablet: fünf Bereiche, ohne «Mehr». */
-function BottomBar({ areas, counts, admin, current }: { areas: Area[]; counts: Counts; admin: boolean; current?: string }) {
-  const keys = admin ? BAR_ADMIN : BAR_USER
-  const bar = keys.map(k => areas.find(a => a.key === k)!).filter(Boolean)
+/** Untere Leiste für Handy und Tablet: fünf Bereiche, «Hören» in der Mitte etwas grösser. */
+function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; current?: string }) {
+  const bar = BAR.map(k => areas.find(a => a.key === k)!).filter(Boolean)
   return (
     <nav aria-label={t('Bereiche')} className="z-30 flex shrink-0 border-t border-line bg-bg/95 backdrop-blur lg:hidden">
       {bar.map(a => {
         const Icon = a.icon
         const n = a.items.reduce((s, it) => s + (it.count ? counts[it.count] : 0), 0)
         const on = current === a.key
+        const big = a.key === MIDDLE
         return (
           <Link key={a.key} to={on ? a.items[0].to : lastVisit[a.key] ?? a.items[0].to} aria-current={on ? 'page' : undefined}
-            className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors duration-150 ${
-              on ? 'text-accent' : 'text-muted hover:text-text'}`}>
-            <span className="relative">
-              <Icon size={22} aria-hidden />
-              {n > 0 && <span className="absolute -right-3.5 -top-1.5"><Count n={n} tone={a.items.some(it => it.count === 'review') && counts.reviewUsers > 0 ? 'user' : undefined} /></span>}
+            className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors duration-150 ${big ? 'font-semibold' : 'font-medium'} ${
+              on ? 'text-accent' : big ? 'text-text' : 'text-muted hover:text-text'}`}>
+            {/* «Hören» als flache Pille in der Leiste, nicht herausgehoben */}
+            <span className={`relative ${big ? `grid h-8 w-16 place-items-center rounded-full transition-colors ${on ? 'bg-accent-strong text-on-accent' : 'bg-surface-2'}` : ''}`}>
+              <Icon size={big ? 24 : 22} aria-hidden />
+              {n > 0 && <span className={`absolute ${big ? '-right-2 -top-1.5' : '-right-3.5 -top-1.5'}`}><Count n={n} /></span>}
             </span>
             {a.label}
           </Link>
         )
       })}
     </nav>
+  )
+}
+
+/** Werkstatt (Prüfen, Aufgaben) als Schraubenschlüssel im Kopf, mit dem Zähler offener Entscheidungen. */
+function WorkshopLink({ counts, on }: { counts: Counts; on: boolean }) {
+  const n = counts.review
+  return (
+    <Link to={on ? '/pruefen' : lastVisit.werkstatt ?? '/pruefen'} aria-current={on ? 'page' : undefined}
+      aria-label={n ? t('Werkstatt, {{v0}} offen', { v0: n }) : t('Werkstatt')} title={t('Werkstatt')}
+      className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-surface hover:text-text lg:hidden ${on ? 'text-accent' : 'text-muted'}`}>
+      <Wrench size={18} aria-hidden />
+      {n > 0 && <span className="absolute right-0.5 top-1"><Count n={n} tone={counts.reviewUsers > 0 ? 'user' : undefined} /></span>}
+    </Link>
   )
 }
 
@@ -277,7 +320,7 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
     document.addEventListener('mousedown', away); window.addEventListener('keydown', key)
     return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', key) }
   }, [open])
-  const logout = async () => { await api('/auth/logout', { method: 'POST' }); window.location.reload() }
+  const logout = async () => { await api('/auth/logout', { method: 'POST' }); clearCache(); window.location.reload() }
   const row = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text'
   return (
     <div ref={box} className="relative shrink-0">
@@ -289,6 +332,9 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
+          <Link role="menuitem" to="/statistik" className={row}><BarChart3 size={17} aria-hidden />{t('Statistik')}</Link>
+          <Link role="menuitem" to="/bewertungen/meine" className={row}><Star size={17} aria-hidden />{t('Meine Bewertungen')}</Link>
+          <Link role="menuitem" to="/bewertungen/tags" className={row}><Tags size={17} aria-hidden />{t('Topliste je Tag')}</Link>
           <Link role="menuitem" to="/einstellungen" className={row}><Settings size={17} aria-hidden />{t('Einstellungen')}</Link>
           <button role="menuitem" type="button" className={row} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? <Sun size={17} aria-hidden /> : <Moon size={17} aria-hidden />}{theme === 'dark' ? t('Helles Design') : t('Dunkles Design')}
@@ -303,3 +349,4 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
     </div>
   )
 }
+

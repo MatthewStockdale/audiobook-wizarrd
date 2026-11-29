@@ -50,7 +50,7 @@ export interface SeriesDetail extends Series { candidates: Partial<Record<Lang, 
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', 'X-ABW-Lang': uiLang() }, ...init })
-  if (r.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('abw-unauthorized'))
+  if (r.status === 401 && !path.startsWith('/auth/')) { clearCache(); window.dispatchEvent(new Event('abw-unauthorized')) }
   if (!r.ok) {
     let detail = ''
     try { detail = (await r.json()).detail } catch { /* keine Fehlermeldung vom Server */ }
@@ -60,28 +60,61 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** Lädt Daten, optional mit Auffrischen im Intervall. */
-export function useData<T>(path: string | null, refreshMs = 0) {
-  const [data, setData] = useState<T | null>(null)
+/** Zuletzt geladene Antwort auf diesem Gerät, damit Listen beim Öffnen sofort dastehen. */
+const cacheKey = (path: string) => `abw-cache:${path}`
+function cached<T>(path: string | null, on: boolean): T | null {
+  if (!path || !on) return null
+  try { const v = localStorage.getItem(cacheKey(path)); return v ? JSON.parse(v) as T : null } catch { return null }
+}
+
+/** Beim Abmelden: gespeicherte Antworten gehören zum bisherigen Benutzer. */
+export function clearCache() {
+  try { Object.keys(localStorage).filter(k => k.startsWith('abw-cache:')).forEach(k => localStorage.removeItem(k)) } catch { /* nichts gespeichert */ }
+  // Auch den Vorrat des Service Workers für «Hören» ohne Netz
+  navigator.serviceWorker?.controller?.postMessage({ type: 'clear' })
+}
+
+/** Lädt `path` und bei `refreshMs` regelmässig neu. Mit `cache` zeigt es zuerst die gespeicherte Antwort und ersetzt sie still. */
+export function useData<T>(path: string | null, refreshMs = 0, cache = false) {
+  const [data, setData] = useState<T | null>(() => cached<T>(path, cache))
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !cached(path, cache))
   const current = useRef(path)
   const load = useCallback(async (quiet = false) => {
     if (!path) return
     if (!quiet) setLoading(true)
     try {
       const d = await api<T>(path)
-      if (current.current === path) { setData(d); setError(null) }
+      if (current.current === path) {
+        setData(d); setError(null)
+        if (cache) try { localStorage.setItem(cacheKey(path), JSON.stringify(d)) } catch { /* Speicher voll oder privat: dann ohne Zwischenspeicher */ }
+      }
     } catch (e) {
       if (current.current === path) setError((e as Error).message)
     } finally { setLoading(false) }
-  }, [path])
-  useEffect(() => { current.current = path; setData(null); load() }, [path, load])
+  }, [path, cache])
+  useEffect(() => {
+    current.current = path
+    const c = cached<T>(path, cache)
+    setData(c); load(!!c)
+  }, [path, cache, load])
   useEffect(() => {
     if (!refreshMs) return
     const tx = setInterval(() => { if (!document.hidden) load(true) }, refreshMs)
     return () => clearInterval(tx)
   }, [refreshMs, load])
   return { data, error, loading, reload: () => load(true) }
+}
+
+/** Merkt sich die ersten Einträge einer Liste auf dem Gerät, damit die Seite beim nächsten Öffnen sofort Karten zeigt.
+ *  Liefert den Stand vom letzten Mal; `list` ist null, solange die Liste noch lädt. */
+export function useHead<T>(key: string, list: T[] | null, n = 24): T[] | null {
+  const [head] = useState(() => cached<T[]>(`head:${key}`, true))
+  useEffect(() => {
+    if (!list) return
+    try { localStorage.setItem(cacheKey(`head:${key}`), JSON.stringify(list.slice(0, n))) } catch { /* Speicher voll oder privat: dann ohne Vorschau */ }
+  }, [key, list, n])
+  return head
 }
 
 export const fmtDate = (d: string | null | undefined) =>

@@ -1,7 +1,72 @@
-// Service Worker von ABW: nur für Push-Meldungen und das Öffnen der passenden Seite. Er speichert nichts zwischen,
-// die Oberfläche kommt immer frisch vom Server.
+// Service Worker von ABW: Push-Meldungen und das Öffnen der passenden Seite, dazu ein Vorrat für «Hören» ohne Netz.
+// Seite und API kommen immer zuerst vom Server; nur wenn er nicht antwortet, nimmt der Worker den letzten Stand.
+const SHELL = 'abw-shell-v1'
+const DATA = 'abw-data-v1'
+// Nur was «Hören» offline braucht; Hördateien, Downloads und alles Schreibende nie
+const API = /^\/api\/(auth\/state|me|toread|ratings\/count|player\/book\/\d+(\/queue)?)$/
+const COVER = /^\/api\/cover\/[A-Za-z0-9_-]+$/
+const WAIT_MS = 4000
+
 self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (![SHELL, DATA].includes(k)) await caches.delete(k)
+  await self.clients.claim()
+})()))
+
+// Abmelden: gespeicherte Antworten mit Benutzerdaten weg
+self.addEventListener('message', e => { if (e.data?.type === 'clear') e.waitUntil(caches.delete(DATA)) })
+
+/** Vom Server, nach WAIT_MS oder bei Fehler aus dem Vorrat; eine gute Antwort ersetzt den Vorrat. */
+async function fresh(req, cacheName, key) {
+  const cache = await caches.open(cacheName)
+  const net = fetch(req).then(r => { if (r.ok) cache.put(key, r.clone()); return r })
+  net.catch(() => {})
+  const late = new Promise(res => setTimeout(res, WAIT_MS))
+  try {
+    const first = await Promise.race([net, late.then(() => null)])
+    if (first) return first
+    return (await cache.match(key)) || await net
+  } catch {
+    const hit = await cache.match(key)
+    if (hit) return hit
+    throw new Error('offline')
+  }
+}
+
+/** Unveränderliche Dateien (Name enthält eine Prüfsumme) und Cover: aus dem Vorrat, sonst laden und merken. */
+async function kept(req, cacheName) {
+  const cache = await caches.open(cacheName)
+  const hit = await cache.match(req)
+  if (hit) return hit
+  const r = await fetch(req)
+  if (r.ok) cache.put(req, r.clone())
+  return r
+}
+
+/** Nach einer neuen Seite: alte Dateien aus früheren Fassungen löschen. */
+async function prune(html) {
+  const cache = await caches.open(SHELL)
+  const used = new Set([...html.matchAll(/\/assets\/[^"' )]+/g)].map(m => m[0]))
+  for (const req of await cache.keys()) {
+    const path = new URL(req.url).pathname
+    if (path.startsWith('/assets/') && !used.has(path) && !/\.woff2$/.test(path)) await cache.delete(req)
+  }
+}
+
+self.addEventListener('fetch', e => {
+  const req = e.request
+  if (req.method !== 'GET' || req.headers.has('range')) return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return
+  if (req.mode === 'navigate' && !/^\/(api|app)\//.test(url.pathname)) {
+    e.respondWith(fresh(req, SHELL, '/').then(async r => {
+      if (r.ok && r.headers.get('content-type')?.includes('text/html')) r.clone().text().then(prune).catch(() => {})
+      return r
+    }))
+  } else if (url.pathname.startsWith('/assets/')) e.respondWith(kept(req, SHELL))
+  else if (COVER.test(url.pathname)) e.respondWith(kept(req, DATA))
+  else if (API.test(url.pathname) && !url.search) e.respondWith(fresh(req, DATA, url.pathname))
+})
 
 self.addEventListener('push', e => {
   let m = {}

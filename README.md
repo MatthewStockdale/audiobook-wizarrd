@@ -2,18 +2,22 @@
 
 # 🪄 AudioBook Wizarrd
 
-**Your audiobook series, complete.**
-A self-hosted companion for [Audiobookshelf](https://www.audiobookshelf.org/) – think *Sonarr, but for audiobook series*.
+**Your audiobook series, complete – and a player that knows what comes next.**
+A self-hosted companion for [Audiobookshelf](https://www.audiobookshelf.org/) – think *Sonarr, but for audiobook series*, with its own
+listening app on top.
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.7.1-8b74ff)
+![Version](https://img.shields.io/badge/version-0.10.13-8b74ff)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
+![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
 
-[Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Configuration](#%EF%B8%8F-configuration) · [How it works](#-how-it-works) · [FAQ](#-faq) · [Deutsch](#-deutsch)
+[Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Android app](#-android-app) · [Configuration](#%EF%B8%8F-configuration) · [How it works](#-how-it-works) · [FAQ](#-faq) · [Deutsch](#-deutsch)
 
 <img src="docs/screenshots/series.png" alt="Series overview" width="900">
+
+<img src="docs/screenshots/m-listen.png" alt="Listen" width="200"> <img src="docs/screenshots/m-player.png" alt="Player" width="200"> <img src="docs/screenshots/m-readalong.png" alt="Read along" width="200"> <img src="docs/screenshots/m-slept.png" alt="Fell asleep?" width="200">
 
 </div>
 
@@ -21,13 +25,18 @@ A self-hosted companion for [Audiobookshelf](https://www.audiobookshelf.org/) �
 
 ## 👋 What is this?
 
-You love long audiobook series. Audiobookshelf plays them beautifully – but it does not tell you that volume 7 came out last
-week, that the German edition is missing two books, or that a new volume is announced for March.
+You love long audiobook series. Audiobookshelf stores and streams them beautifully – but it does not tell you that volume 7 came
+out last week, that the German edition is missing two books, or that a new volume is announced for March.
 
 **AudioBook Wizarrd (ABW)** looks at every series in your library, compares it with everything Audible knows about that series,
 and shows you at a glance what is complete, what is missing and what is coming. If you want, it goes one step further: it searches
-your own indexers through Prowlarr, downloads with SABnzbd, NZBGet, qBittorrent, Transmission, Deluge, Real-Debrid or TorBox, **checks every download** (runtime, tags, a spoken
-intro) and files it neatly into your library – then tells Audiobookshelf to rescan.
+your own indexers through Prowlarr, downloads with SABnzbd, NZBGet, qBittorrent, Transmission, Deluge, Real-Debrid or TorBox,
+**checks every download** (runtime, tags, a spoken intro) and files it neatly into your library – then tells Audiobookshelf to rescan.
+
+Since 0.9 ABW also **plays** your books: a player built around series (the next volume is always one tap away), with sleep timer,
+bookmarks, listening history and a *"Fell asleep?"* question in the morning. The **Android app** adds background playback, offline
+downloads that manage themselves, notifications and **read-along**: the e-book text highlighted word by word while you listen,
+with speech recognition running on your phone.
 
 Everything runs on your own server. ABW talks only to services you run yourself and to the public Audible catalogue.
 
@@ -38,26 +47,78 @@ Everything runs on your own server. ABW talks only to services you run yourself 
 
 ## ✨ Features
 
-ABW is organised like your day with audiobooks: **Listen**, **Library**, **Discover**, **New**, **Recap** and – for admins – the **Workshop**.
+The app is organised in five tabs – **Library**, **Discover**, **Listen**, **Listening history** and **Statistics** (in the Android
+app: **Downloads**) – plus notifications, and for admins the **Workshop** (the wrench at the top).
 
-### 🎧 Listen – what's next, for everyone in the house
-- **To Read list** per user, one line per series: the next volume, progress across the whole series (volumes and hours) and an
-  **estimated finish date** based on your own listening pace
-- **Fills itself:** finish a volume and the series moves up with the next one; reorder by hand, put things at the top or bottom
+### 🎧 Listen – a player built for series
+
+**Overview**
+- **Continue listening** with one tap; the tile opens the player at your position without starting playback
+- **Next:** the remaining volumes of the series you are listening to, then the next series from your To Read list
+- **To Read** per user, one line per series: the next volume, progress across the whole series (volumes and hours) and an
+  **estimated finish date** based on your own listening pace. It fills itself – finish a volume and the series moves up with the next one
+- Overview and lists come from the device cache first, so they are there instantly, then refresh quietly
+
+**Player**
+- Cover-first player that fits every screen, from small phones to tablets; on wide screens chapters, bookmarks and *Next* sit
+  in a side panel. A mini-player follows you through the app, and in the browser a **pop-out window** stays on top of other windows
+- **Chapter bar** and book progress with *"14 h 5 min left"* and *"ends Mon 12:01"* (speed taken into account)
+- **Speed per book** (0.8× to 2×), remembered for each book
+- **Skip back / forward** (adjustable) and **rewind after a pause** (5 s after a minute, 15 s after 10 minutes, 30 s after an hour)
+- **Undo a jump:** tapped the wrong chapter? *"Back to 10:27:47"* puts you where you were
+- **Sleep timer:** minutes, end of chapter, or **smart** (the next chapter end within 20–40 minutes); fades out over the last
+  30 seconds, plays a soft warning tone, **shake the phone for 5 more minutes**, and can start **automatically at night**
+- **Bookmarks** with an optional note, synced with Audiobookshelf
+- **Listening history per book:** every session with time, device, chapter and position – jump to where a session started or ended
+- **"Fell asleep?"** – the first time you open the app in the morning after a long evening session, ABW offers to go back to where
+  that session started
+- **Next book automatically:** when a book ends, the next volume (or the next series from *Next*) starts, and ABW asks you to rate
+  the book you just finished
+- **Share a moment:** send a clip of 5 seconds to 5 minutes (up to or from your position) to another ABW user as a link, valid
+  30 days. It opens on its own page with cover, sender and a big play button, and does not count as listening for the recipient
+- **Recommend** a series to another user straight from the player
+- **Keyboard shortcuts** on the desktop (space, arrows, `B` for bookmark, `[` `]` for speed)
+- Progress is written to **your own Audiobookshelf account** – ABS stays the source of truth, other ABS apps continue where you stopped
+
+**Rate and recommend**
+- **Rate what you heard** with 1–5 stars (whole series at once or per volume) – ABW asks right after you finish a book; ratings
+  given offline are sent later
 - **Recommend to others:** pick a series you've finished and send it to another user – it shows up in their To Read, where they
   decide *top*, *bottom* or *not on my list*. ABW won't let you recommend what the other person already heard or has listed
 - **Admins decide who may recommend to whom:** only to admins, everyone to everyone, a custom *from → to* table, or off
-- **Rate what you heard** with 1–5 stars (whole series at once or per volume) – ABW reminds you after you finish a book
 - **Mark as listened** in ABW, synced back to Audiobookshelf for every linked account
-- Three hand-picked **suggestions from Discover** below the list: three genres, one of them "something different"
+
+### 📱 Android app
+- A small native app around the ABW interface: playback runs in an Android media service, so it continues with the **screen locked**,
+  with lock-screen and headset controls, and the sleep timer keeps working in the background
+- **Offline listening that manages itself:** a short setup asks for the network (Wi-Fi only or also mobile data) and a storage limit
+  (3–10 GB). The app keeps the current book and the **next 3 volumes** of the series on the phone; at the end of a series the
+  first volume of the next one. Follow-up volumes are fetched once you are a fifth into the current book, and a book you only
+  sampled for a few minutes does not reshuffle the plan
+- **Clean-up rules:** finished books are removed right away, other books 4 weeks after you last listened; when the limit is full,
+  the book you haven't touched longest makes room. **Pin** a book to keep it. Never removed: the current book and the next one
+- **Downloads tab** with storage used, progress per book, pin and delete
+- Plays from the downloaded files even if the network drops mid-stream; listening time recorded offline is sent to Audiobookshelf
+  as soon as the server is reachable again. The interface itself also starts without network
+- **Read along** *(app 2.9 and newer)*: if an EPUB lies next to the audiobook, the app transcribes the audio **on the phone**
+  ([whisper.cpp](https://github.com/ggml-org/whisper.cpp), nothing leaves the device), finds the spoken words in the e-book and
+  highlights them as you listen – the whole sentence in a light tone, the current word strong, with a soft wave between them.
+  Follows the text automatically, *play from here* by tapping a word, font size and four colour pairs for light and dark mode,
+  three model sizes (32–190 MB, downloaded once and verified by checksum). The e-book text is kept for offline books too
+- **Notifications** as real Android notifications (new volumes, recommendations, …) – no Google services needed, the app picks
+  them up from your server
+- **Updates itself** from this repository's GitHub releases, after checking checksum, package name and version
+- Your server address on first start, nothing else; no account data is stored in the APK
 
 ### 📚 Library – every series, complete
 - **Every series with all its volumes** from the public Audible catalogue (audible.com and audible.de): covers, release dates, runtimes, narrators
 - **Status at a glance:** complete, incomplete, new book coming, actively searching, downloading, in review
 - **English and German editions on one card**, plus alternative recordings (full cast, dramatized, other narrators) as their own rows
 - **Standalone books** grouped per author, **omnibus editions** recognised and not counted as missing volumes
-- **Filters** by language, status, genre, tag and who requested it; **sort** by name, recently added, missing volumes, next release, length
-- **Series page:** every volume with your rating, listened state, EPUB, a manual or automatic search button and per-series automation
+- **Filters** by language, status, genre, tag and who requested it; **sort** by name, recently added, missing volumes, next release,
+  length – tucked behind one floating filter button, only the search stays at the top. The first cards from last time appear instantly
+- **Series page:** every volume with your rating, listened state, EPUB, a manual or automatic search button and per-series automation;
+  tap a cover to play that volume in the player
 - **Authors:** all authors with books in German and English, and how many more series Audible has from them; **merge authors**
   Audible lists under several spellings (with suggestions)
 - **Ended series:** mark a series as ended by the author – it shows as such and Audible is only checked monthly; a new volume lifts the mark
@@ -70,19 +131,25 @@ ABW is organised like your day with audiobooks: **Listen**, **Library**, **Disco
 - One click on **Add** puts a title or series into the library as *missing* (searched with priority); **Add to To Read** also queues it for you
 - **Goodreads:** link your shelf (or import the CSV export) – new books on it are added and searched automatically
 
-### 🔔 New – never miss a release
+### 🔔 Notifications – never miss a release
 - **Follow** series and authors with the bell: get notified when a new volume is announced, released, or lands in your library,
   and when an author starts a new series
-- **Notifications** in the app, as **browser push** on your phone, via [ntfy](https://ntfy.sh) or a **webhook** (Discord, Slack, Teams, JSON)
+- **Follow narrators:** a new audiobook read by a narrator you follow is reported, checked daily on audible.com and audible.de
+- **Delivered** in the app, as **browser push**, as **Android notifications**, via [ntfy](https://ntfy.sh) or a **webhook**
+  (Discord, Slack, Teams, JSON)
 - **Choose what you get:** every notification type can be switched off per user (e.g. no e-book messages), series can be **muted**
   without unfollowing, and push can come as a **weekly digest**
 - **Release calendar** of upcoming volumes for the series you follow (or all languages), also as a **calendar subscription** (`.ics`)
   for Google, Apple or Outlook calendar, filtered by language and by what you follow
+- **Atom feed** of your notifications (new in library, announced, released, narrators) for any feed reader
 
-### 📊 Recap – your listening, in numbers
+### 📊 Listening history and statistics
 - **Listening history** from Audiobookshelf's sessions: week, month and year recaps per account or for everyone, compared with the
   previous period – listening time, books, days, streaks, most listened, longest session, devices and apps, a weekday × hour heat map,
   and books that were started but left lying
+- **Year in review:** your listening year as a deck of cards to swipe through – hours compared with last year, book of the year,
+  most listened series, authors, the voice of your year, fastest book, series completed, months, habits, German vs. English;
+  per account or for everyone together
 - **Statistics:** series, books, runtime, storage, missing and announced volumes, languages compared, longest series, authors and
   narrators by runtime, best authors / narrators / series by stars, star distribution, who requested what, and ABW's own activity
   in the last 24 hours and 7 days
@@ -93,19 +160,28 @@ ABW is organised like your day with audiobooks: **Listen**, **Library**, **Disco
 - Download via **SABnzbd** (or anything with its API) or **NZBGet**, and **qBittorrent**, **Transmission**, **Deluge**, **Real-Debrid** or
   **TorBox**, each into its own folder; finished torrents are stopped
 - **Scoring with reasons:** every result is rated *sure*, *possible* or *rejected* – and ABW tells you why (title, volume number,
-  author, narrator, language, size, omnibus, uploaded before release …)
+  author, narrator, language, size, omnibus, uploaded before release …). Results the same size as a download that already failed the
+  runtime check are never *sure*, and a result that has disappeared at the indexer counts as failed, so the next best one is tried
 - **Guided search** for manual control, **automatic search** for the boring part (with back-off: 1, 2, 4, 7 days)
 - **Arrival check** before anything touches your library: files, runtime vs. Audible (with a diagnosis: omnibus, other recording,
   incomplete), tags, and optionally **speech recognition** of the spoken intro (faster-whisper)
-- **Omnibus downloads are split** into one folder per volume, by volume number or by Audible runtimes
+- **Omnibus downloads are split** into one folder per volume, by volume number, by title or by Audible runtimes; while an omnibus is
+  downloading, the volumes it brings are hidden from *Select a result*
 - **Import** into the right folder, next to the volumes you already have; Audiobookshelf is told to rescan
 - **Your folder structure**: `Series/Book X - Title`, `Author/Series/Book X - Title` or your own scheme with placeholders, with a live preview
   and the book is matched with Audible by ASIN
 - **Better editions replace worse ones** automatically; old files go to a **trash folder**, nothing is deleted without a button press
+- **Quality upgrade:** lists books with weak audio (bitrate below a threshold you set) or shorter than on Audible, and searches for a
+  better edition – by hand or automatically, three books an hour. A new copy only replaces the old one after the arrival check finds
+  it clearly better
+- **Manual import:** folders in an inbox or download folder that ABW did not download itself are listed with suggestions which book
+  they are; *Import and check* copies the folder and runs it through the same checks as any download, the source stays untouched
+- **Minimum free space:** no new download starts below a free-space limit for the download and library folders, you get a notification instead
+- Scoring knows **abridged editions** (at most *possible*) and **German releases of English books**, also German omnibus packs
 - **Review** page for everything that needs a decision: import anyway, discard, check again, pick a result, link language editions,
   split omnibuses already in your library
 - Optional **e-books** (EPUB) via Usenet, EBookBay or Internet Archive, checked (title, author, language) and placed next to the
-  audiobook – even before the audiobook is released, if you like
+  audiobook – even before the audiobook is released, if you like (and ready for read-along)
 - Library care: optional **MP3 → M4B** conversion with chapters, **chapters from Audible** for single-file books, **splitting
   omnibus files** already in your library at chapter borders, and a nightly **integrity scan** that finds broken files
   (e.g. zero-filled gaps from unfinished torrents) and searches for a replacement
@@ -116,9 +192,15 @@ ABW is organised like your day with audiobooks: **Listen**, **Library**, **Disco
 ### 🧰 Built for self-hosters
 - **One Docker image**, SQLite, no external database; slim by default, with an optional `-whisper` variant
 - **Setup wizard** on first start, every connection editable and **testable in the UI**
-- **Multiple users and roles:** create accounts, or **sign in with your Audiobookshelf account** and import its users
+- **Multiple users and roles:** create accounts, or **sign in with your Audiobookshelf account** and import its users. The player
+  always plays as the signed-in user's own Audiobookshelf account; the app never sees an Audiobookshelf token
 - **API keys** per user (`X-Api-Key` header) for your own scripts and tools
-- **English and German** interface (per user, follows your browser), light and dark design, installable as an **app** (PWA)
+- **MCP server** (`/api/mcp`) for AI assistants such as Claude: ask "what is missing in series X?" or "what comes out soon?".
+  Read-only unless an admin allows adding requests; a separate switch lets an assistant **pick search results** for admins
+  (only from the stored result list, with a daily limit and a note on every download it started, plus the history of earlier picks to learn from)
+- **Metrics** for Prometheus (`/api/metrics`) and Home Assistant (`/api/metrics.json`): missing volumes, downloads, next release, listening time
+- **Invitation page** for new members: install the app, sign in, request books – with QR codes, valid for 30 days
+- **English and German** interface (per user, follows your browser), light and dark design, installable as a **PWA** or as the Android app
 - **Extensions:** add your own sources as plugins without forking ([details](#-extensions))
 - Automation is **off by default** – nothing is downloaded or moved until you switch it on
 
@@ -126,39 +208,56 @@ ABW is organised like your day with audiobooks: **Listen**, **Library**, **Disco
 
 ## 📸 Screenshots
 
-All screenshots use a demo library with made-up users.
+All screenshots use a demo library with made-up users and listening sessions. The read-along text is from
+*Alice's Adventures in Wonderland* (public domain).
+
+### Listening on the phone (Android app)
+
+| Listen | Player | Next | Sleep timer |
+|---|---|---|---|
+| <img src="docs/screenshots/m-listen.png" alt="Listen overview" width="200"> | <img src="docs/screenshots/m-player.png" alt="Player" width="200"> | <img src="docs/screenshots/m-next.png" alt="Next volumes" width="200"> | <img src="docs/screenshots/m-sleep.png" alt="Sleep timer" width="200"> |
+| **History of a book** | **"Fell asleep?"** | **Read along** | **More** |
+| <img src="docs/screenshots/m-history.png" alt="Listening sessions of a book" width="200"> | <img src="docs/screenshots/m-slept.png" alt="Fell asleep?" width="200"> | <img src="docs/screenshots/m-readalong.png" alt="Read along" width="200"> | <img src="docs/screenshots/m-more.png" alt="More actions" width="200"> |
+| **Offline downloads** | **A shared moment** | | |
+| <img src="docs/screenshots/m-downloads.png" alt="Downloads" width="200"> | <img src="docs/screenshots/m-share.png" alt="Shared moment" width="200"> | | |
 
 ### On the desktop
 
-| To Read | Series detail |
+| Player with chapters, bookmarks and *Next* | Listen |
 |---|---|
-| <img src="docs/screenshots/toread.png" alt="To Read" width="440"> | <img src="docs/screenshots/detail.png" alt="Series detail" width="440"> |
-| **Recommend to other users** | **Who may recommend to whom (admin)** |
-| <img src="docs/screenshots/recommend.png" alt="Recommend" width="440"> | <img src="docs/screenshots/rec-rules.png" alt="Recommendation rules" width="440"> |
-| **Discover: for you** | **Discover: top lists** |
-| <img src="docs/screenshots/foryou.png" alt="For you" width="440"> | <img src="docs/screenshots/toplists.png" alt="Top lists" width="440"> |
-| **Rate what you heard** | **Top list per tag** |
-| <img src="docs/screenshots/rate.png" alt="Rate" width="440"> | <img src="docs/screenshots/tagtop.png" alt="Top list per tag" width="440"> |
-| **Authors, with merge suggestions** | **Notifications** |
-| <img src="docs/screenshots/authors.png" alt="Authors" width="440"> | <img src="docs/screenshots/notifications.png" alt="Notifications" width="440"> |
+| <img src="docs/screenshots/player.png" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png" alt="Listen overview" width="440"> |
+| **Series detail** | **Recommend to other users** |
+| <img src="docs/screenshots/detail.png" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png" alt="Recommend" width="440"> |
+| **Who may recommend to whom (admin)** | **Discover: for you** |
+| <img src="docs/screenshots/rec-rules.png" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png" alt="For you" width="440"> |
+| **Discover: top lists** | **Rate what you heard** |
+| <img src="docs/screenshots/toplists.png" alt="Top lists" width="440"> | <img src="docs/screenshots/rate.png" alt="Rate" width="440"> |
+| **Top list per tag** | **Authors, with merge suggestions** |
+| <img src="docs/screenshots/tagtop.png" alt="Top list per tag" width="440"> | <img src="docs/screenshots/authors.png" alt="Authors" width="440"> |
+| **Notifications** | **Choose which notifications you get** |
+| <img src="docs/screenshots/notifications.png" alt="Notifications" width="440"> | <img src="docs/screenshots/notify-settings.png" alt="Notification settings" width="440"> |
 | **Release calendar and calendar subscription** | **Listening history** |
 | <img src="docs/screenshots/calendar.png" alt="Calendar" width="440"> | <img src="docs/screenshots/listening.png" alt="Listening history" width="440"> |
 | **Statistics** | **My ratings** |
 | <img src="docs/screenshots/stats.png" alt="Statistics" width="440"> | <img src="docs/screenshots/myratings.png" alt="My ratings" width="440"> |
-| **Review: what needs your decision** | **Tasks & automation** |
-| <img src="docs/screenshots/review.png" alt="Review" width="440"> | <img src="docs/screenshots/tasks.png" alt="Tasks" width="440"> |
-| **Choose which notifications you get** | **API keys and download clients (admin)** |
-| <img src="docs/screenshots/notify-settings.png" alt="Notification settings" width="440"> | <img src="docs/screenshots/connections.png" alt="API keys and connections" width="440"> |
+| **Year in review** | **Review: what needs your decision** |
+| <img src="docs/screenshots/wrapped.png" alt="Year in review" width="440"> | <img src="docs/screenshots/review.png" alt="Review" width="440"> |
+| **Tasks & automation** | **Quality upgrade: books with weak audio** |
+| <img src="docs/screenshots/tasks.png" alt="Tasks" width="440"> | <img src="docs/screenshots/upgrade.png" alt="Quality upgrade" width="440"> |
+| **Manual import of folders ABW did not download** | **Connections (admin)** |
+| <img src="docs/screenshots/manual-import.png" alt="Manual import" width="440"> | <img src="docs/screenshots/connections.png" alt="Connections" width="440"> |
 | **Setup wizard** | |
 | <img src="docs/screenshots/wizard.png" alt="Setup wizard" width="440"> | |
 
-### On the phone
+### More on the phone
 
-| Series | Series detail | To Read | For you |
+| Library | Series detail | For you | Rate |
 |---|---|---|---|
-| <img src="docs/screenshots/m-series.png" alt="Series on the phone" width="200"> | <img src="docs/screenshots/m-detail.png" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-toread.png" alt="To Read on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png" alt="For you on the phone" width="200"> |
-| **Rate** | **Notifications** | **Listening history** | **Statistics** |
-| <img src="docs/screenshots/m-rate.png" alt="Rate on the phone" width="200"> | <img src="docs/screenshots/m-notifications.png" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png" alt="Statistics on the phone" width="200"> |
+| <img src="docs/screenshots/m-series.png" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png" alt="Rate on the phone" width="200"> |
+| **Notifications** | **Listening history** | **Statistics** | **Year in review** |
+| <img src="docs/screenshots/m-notifications.png" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png" alt="Year in review on the phone" width="200"> |
+| **Invitation for new members** | | | |
+| <img src="docs/screenshots/m-invite.png" alt="Invitation page on the phone" width="200"> | | | |
 
 ### Dark design
 
@@ -198,6 +297,22 @@ library. **All automation stays off** until you enable it under *Workshop → Ta
 
 The intro check uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and makes the image considerably larger, so it is
 off by default. Set `ABW_WHISPER=1` in `.env` and rebuild. Without it, the check simply skips the spoken intro.
+
+---
+
+## 📱 Android app
+
+1. Download `AudioBook-Wizarrd-<version>.apk` from the [releases](../../releases) (tags `app-v…`) and install it
+   (Android 8 or newer; allow installing from your browser once).
+2. Enter the address of your ABW server on first start and sign in.
+3. Answer the two offline questions (network, storage limit) – or skip them and listen by streaming only.
+
+From then on the app updates itself from the releases (*Settings → App*). The interface comes from your server, so most new features
+arrive with a server update, without a new APK. For listening away from home, ABW needs to be reachable over **HTTPS**; plain HTTP is
+only accepted for private network addresses. The app source lives in [`android/`](android/) if you prefer to build and sign it yourself.
+
+Playback needs a direct-play format (MP3, M4B/M4A, AAC, OGG, FLAC); there is no transcoding. iPhone users can use the player in the
+browser or keep their favourite Audiobookshelf app – progress is shared through Audiobookshelf either way.
 
 ---
 
@@ -346,8 +461,23 @@ No. Without Prowlarr ABW is a very good overview of your series: what is complet
 <summary><b>Can my family use it?</b></summary>
 
 Yes. Create users in *Settings*, or import them from Audiobookshelf so they sign in with their existing password.
-Users can browse, rate, keep a To Read list, request books and recommend series to each other; reviewing and tasks stay with
-admins. Under *Settings → Recommend* an admin decides who may recommend to whom.
+Users can listen, browse, rate, keep a To Read list, request books, share moments and recommend series to each other; reviewing
+and tasks stay with admins. Under *Settings → Recommend* an admin decides who may recommend to whom. *Settings → Invite* creates an
+invitation page with QR codes.
+</details>
+
+<details>
+<summary><b>Do I have to use the ABW player?</b></summary>
+
+No. ABW reads and writes progress through Audiobookshelf, so you can keep using any Audiobookshelf app and switch between them.
+The ABW player adds what it knows about your series: the next volume, the To Read list, ratings and recommendations.
+</details>
+
+<details>
+<summary><b>Does read-along send my audio anywhere?</b></summary>
+
+No. Speech recognition runs on the phone with whisper.cpp. The model is downloaded once from Hugging Face and checked against a
+fixed checksum; the e-book text comes from your server. Read-along needs an arm64 phone and an EPUB next to the audiobook.
 </details>
 
 <details>
@@ -402,32 +532,41 @@ Only download audiobooks you are entitled to. ABW is not affiliated with Audible
 
 ## 🇩🇪 Deutsch
 
-**AudioBook Wizarrd** ergänzt [Audiobookshelf](https://www.audiobookshelf.org/), ähnlich wie Sonarr für Serien.
-Es zeigt jede Hörbuch-Serie mit allen Bänden laut Audible, erkennt fehlende und angekündigte Bände, sucht sie auf Wunsch über
-Prowlarr, lädt mit SABnzbd oder qBittorrent, **prüft jeden Download** (Laufzeit, Tags, gesprochene Ansage) und legt ihn sauber in
-die Bibliothek.
+**AudioBook Wizarrd** ergänzt [Audiobookshelf](https://www.audiobookshelf.org/), ähnlich wie Sonarr für Serien, und bringt einen
+eigenen Player mit Android-App mit. Es zeigt jede Hörbuch-Serie mit allen Bänden laut Audible, erkennt fehlende und angekündigte
+Bände, sucht sie auf Wunsch über Prowlarr, lädt mit SABnzbd oder qBittorrent, **prüft jeden Download** (Laufzeit, Tags, gesprochene
+Ansage) und legt ihn sauber in die Bibliothek.
 
 **Das kann ABW**
-- **Hören:** To-Read-Liste je Benutzer mit nächstem Band, Fortschritt über die ganze Serie und voraussichtlichem Ende nach deinem
-  Hörtempo; füllt sich beim Hören selbst. Serien anderen Benutzern **weiterempfehlen** (wer wem empfehlen darf, legt der
-  Administrator fest), gehörte Bücher mit Sternen **bewerten**, als gehört markieren (wird nach Audiobookshelf übertragen)
+- **Hören:** Weiterhören mit einem Tipp, «Als Nächstes» mit den weiteren Bänden der Serie und danach der nächsten Serie, To-Read-Liste
+  je Benutzer mit voraussichtlichem Ende nach deinem Hörtempo. Player mit Kapitelleiste, Tempo je Buch, Zurückspulen nach einer
+  Pause, Sprung rückgängig, Lesezeichen, **Schlaf-Timer** (Minuten, Kapitelende, klug, Ausblenden, Hinweiston, Schütteln für
+  5 Minuten mehr, nachts automatisch), **Verlauf je Buch** mit Sprung an Anfang oder Ende einer Sitzung, morgens die Frage
+  **«Eingeschlafen?»**, nach dem Buchende der nächste Band und die Bitte um eine Bewertung, **Stelle teilen** als eigene Seite,
+  Weiterempfehlen, kleines Fenster im Browser, Tastenkürzel. Der Fortschritt geht an dein eigenes Audiobookshelf-Konto
+- **Android-App:** Wiedergabe bei gesperrtem Bildschirm, **Offline-Hören**, das sich selbst verwaltet (aktuelles Buch und die nächsten
+  3 Bände, Speicherrahmen 3–10 GB, nur WLAN oder auch mobil, Löschregeln, Anheften), Tab «Downloads», **Mitlesen** im E-Book
+  Wort für Wort mit Spracherkennung im Gerät (whisper.cpp, nichts verlässt das Handy), Benachrichtigungen, Updates aus den
+  GitHub-Releases
 - **Bibliothek:** jede Serie mit allen Bänden laut Audible, deutsche und englische Fassung auf einer Karte, andere Sprecher und
-  Hörspiele, Einzelbücher je Autor, Filter nach Sprache, Status, Genre, Tag und Wunsch, Autorenübersicht
+  Hörspiele, Einzelbücher je Autor, Filter nach Sprache, Status, Genre, Tag und Wunsch, Autorenübersicht, Autoren zusammenführen,
+  Serien als «vom Autor beendet» markieren
 - **Entdecken:** Vorschläge «Für dich» aus Gehörtem und Bewertungen, Serien deiner Autoren, Audible-Toplisten und freie Suche,
   Goodreads-Regal als Wunschliste
-- **Neu:** Serien und Autoren markieren, Meldungen in der App, als Browser-Push, über ntfy oder einen Webhook (Discord, Slack,
-  Teams), jede Meldungsart einzeln abschaltbar, Serien stummschalten, Push als Wochen-Zusammenfassung, Erscheinungskalender
-  auch als Kalender-Abo (`.ics`) nach Sprache und Markierung gefiltert
-- **Rückblick:** Hörverlauf je Woche, Monat und Jahr (Konten, Geräte, Uhrzeiten, liegengebliebene Bücher), Statistik zum Bestand,
-  eigene Bewertungen und Topliste je Tag
-- **Werkstatt:** Suche über Prowlarr, Download über SABnzbd oder NZBGet und qBittorrent, Transmission, Deluge, Real-Debrid oder TorBox, Bewertung jedes Treffers mit Begründung,
-  Ankunftsprüfung (Laufzeit, Tags, gesprochene Ansage), Sammelbände aufteilen, Ablage mit Audible-Match, bessere Fassungen
-  ersetzen schlechtere, Papierkorb statt Löschen, E-Books, MP3 zu M4B, Kapitel von Audible, nächtliche Prüfung auf Schäden,
-  eigene Ordnerstruktur (etwa `Autor/Serie/Book 1 - Titel`) mit Vorschau, Metadaten in die Dateien schreiben, Autoren mit
-  mehreren Schreibweisen zusammenführen, Serien als «vom Autor beendet» markieren
+- **Meldungen:** Serien, Autoren und Sprecher markieren, Meldungen in der App, als Browser-Push, in der Android-App, über ntfy oder
+  einen Webhook (Discord, Slack, Teams), jede Meldungsart einzeln abschaltbar, Serien stummschalten, Wochen-Zusammenfassung,
+  Erscheinungskalender auch als Kalender-Abo (`.ics`), Atom-Feed
+- **Hörverlauf und Statistik:** Hörverlauf je Woche, Monat und Jahr (Konten, Geräte, Uhrzeiten, liegengebliebene Bücher),
+  **Jahresrückblick** als Kartenfolge, Statistik zum Bestand, eigene Bewertungen und Topliste je Tag
+- **Werkstatt:** Suche über Prowlarr, Download über SABnzbd oder NZBGet und qBittorrent, Transmission, Deluge, Real-Debrid oder TorBox,
+  Bewertung jedes Treffers mit Begründung, Ankunftsprüfung (Laufzeit, Tags, gesprochene Ansage), Sammelbände aufteilen, Ablage mit
+  Audible-Match, bessere Fassungen ersetzen schlechtere, Papierkorb statt Löschen, E-Books, MP3 zu M4B, Kapitel von Audible,
+  nächtliche Prüfung auf Schäden, eigene Ordnerstruktur mit Vorschau, Metadaten in die Dateien schreiben, **Qualitäts-Upgrade**,
+  **Handimport** fremder Ordner mit derselben Prüfung, Mindest-Speicherplatz vor jedem Download
 - **Für Selbsthoster:** ein Docker-Image, SQLite, Setup-Wizard, alle Verbindungen in der Oberfläche einstell- und prüfbar,
-  Anmeldung auch mit dem Audiobookshelf-Konto, API-Schlüssel je Benutzer, Oberfläche auf Deutsch und Englisch, hell und dunkel, als App installierbar,
-  Erweiterungen für eigene Quellen. Die Automatik ist nach der Einrichtung aus.
+  Anmeldung auch mit dem Audiobookshelf-Konto, API-Schlüssel je Benutzer, MCP-Server für KI-Assistenten (auf Wunsch auch mit
+  Trefferwahl), Kennzahlen für Prometheus und Home Assistant, Einladungsseite mit QR-Codes, Oberfläche auf Deutsch und Englisch,
+  hell und dunkel, als PWA oder Android-App, Erweiterungen für eigene Quellen. Die Automatik ist nach der Einrichtung aus.
 
 **Schnellstart**
 
@@ -440,6 +579,7 @@ docker compose up -d --build
 Dann `http://<server>:8790` öffnen. Der Setup-Wizard fragt nach Audiobookshelf (Pflicht), alles andere ist optional.
 Nach der Einrichtung ist die **Automatik aus**, bis du sie unter *Werkstatt → Aufgaben* einschaltest.
 Ordner gibst du so an, wie ABW sie im Container sieht. Spracherkennung (Whisper) gibt es mit `ABW_WHISPER=1`.
+Die Android-App liegt unter [Releases](../../releases) (`app-v…`) und aktualisiert sich danach selbst.
 
 ABW stellt keine Inhalte bereit und spricht nur mit Diensten, die du selbst betreibst. Lade nur Hörbücher, die du laden darfst.
 Lizenz: GPL-3.0.

@@ -37,3 +37,89 @@ def test_mcp(monkeypatch):
     assert r["isError"] and r["content"][0]["text"] == "Angabe fehlt: lang"
     db.set_setting("mcp_write", "0")
     assert rpc(c, "gibtsnicht")["error"]["code"] == -32601
+
+
+def _call(name, args, user):
+    from abw import mcp
+    r = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}, user, lambda uid: {}, lambda: [])
+    if "error" in r:
+        return None, r["error"]["message"]
+    text = r["result"]["content"][0]["text"]
+    return (None, text) if r["result"]["isError"] else (json.loads(text), None)
+
+
+def test_mcp_hits_pick_decline_hide(monkeypatch):
+    from abw import mcp, search, usenet, torrent
+    db.init()
+    c = db.conn()
+    admin, member = {"id": 1, "name": "A", "role": "admin", "key": "Hermes"}, {"id": 2, "name": "B", "role": "user"}
+    bid = c.execute("INSERT INTO book(lang, title, author, owned) VALUES('en','Half a King','Joe Abercrombie',0)").lastrowid
+    hits = [{"guid": f"m{i}", "source": "usenet", "title": "Joe Abercrombie - Half a King", "indexer": "X", "size": 300_000_000} for i in range(3)]
+    monkeypatch.setattr(usenet, "configured", lambda: True)
+    monkeypatch.setattr(usenet, "search", lambda book, enough=None: ([dict(h) for h in hits], []))
+    monkeypatch.setattr(torrent, "configured", lambda: False)
+
+    for t in ("book_result", "book_search", "book_reject", "book_hide", "download"):  # Reste früherer Tests mit derselben Nummer
+        c.execute(f"DELETE FROM {t} WHERE book_id=?", (bid,))
+    # Ohne gespeicherte Suche: Fehler, keine neue Suche
+    assert "keine gespeicherte Suche" in _call("book_hits", {"book_id": bid}, admin)[1]
+    search.guided(bid)
+    c.execute("INSERT INTO book_search(book_id, attempts, last_search, last_result, hits, unsure) VALUES(?,1,'2026','unsure',3,3)", (bid,))
+    monkeypatch.setattr(usenet, "search", lambda book, enough=None: (_ for _ in ()).throw(AssertionError("neu gesucht")))
+
+    # Treffer nur für Administratoren, Wählen nur mit eigenem Schalter
+    db.set_setting("mcp_pick", "0")
+    assert {t["name"] for t in mcp.tool_list(member)} & {"unsure_books", "book_hits", "pick_hit"} == set()
+    names = {t["name"] for t in mcp.tool_list(admin)}
+    assert {"unsure_books", "book_hits"} <= names and "pick_hit" not in names
+    assert _call("pick_hit", {"book_id": bid, "guid": "m0"}, admin)[0] is None
+    assert _call("book_hits", {"book_id": bid}, member)[0] is None
+    assert any(b["book_id"] == bid for b in _call("unsure_books", {}, admin)[0])
+    out = _call("book_hits", {"book_id": bid}, admin)[0]
+    h = out["hits"][0]
+    assert out["book"]["title"] == "Half a King" and h["size_mb"] == 300 and h["verdict"] == "unsicher" and h["reasons"] and "links" not in h
+
+    db.set_setting("mcp_pick", "1")
+    db.set_setting("mcp_pick_daily", "1")
+    assert "pick_hit" in {t["name"] for t in mcp.tool_list(admin)} and "pick_hit" not in {t["name"] for t in mcp.tool_list(member)}
+    assert "gibt es in der gespeicherten Suche nicht" in _call("pick_hit", {"book_id": bid, "guid": "fremd"}, admin)[1]
+    # Ausblenden und wieder einblenden; ausgeblendet wird nicht geladen
+    assert _call("hide_hit", {"book_id": bid, "guid": "m1"}, admin)[0]["hidden_until"]
+    assert "ausgeblendet" in _call("pick_hit", {"book_id": bid, "guid": "m1"}, admin)[1]
+    assert _call("hide_hit", {"book_id": bid, "guid": "m1", "undo": True}, admin)[0] == {"hidden": False}
+    # Ablehnen einzelner Treffer: der Band bleibt gelistet, solange ein unsicherer offen ist
+    r = _call("decline_hits", {"book_id": bid, "guids": ["m2"]}, admin)[0]
+    assert r == {"declined": 1, "open_unsure": 2} and search._listed(bid)
+
+    grabbed = []
+    monkeypatch.setattr(search, "grab", lambda book_id, rel: grabbed.append(rel) or c.execute(
+        "INSERT INTO download(book_id, source, release_title, guid, marker, state, created, updated) VALUES(?,?,?,?,?,?,datetime('now'),datetime('now'))",
+        (book_id, rel["source"], rel["title"], rel["guid"], "abw-mcp-test", "queued")).lastrowid)
+    r = _call("pick_hit", {"book_id": bid, "guid": "m0"}, admin)[0]
+    assert r["picks_left"] == 0 and grabbed[0]["guid"] == "m0" and grabbed[0]["score"] == h["score"]
+    assert c.execute("SELECT picked_by FROM download WHERE id=?", (r["download_id"],)).fetchone()[0] == "Hermes"
+    assert "Tageslimit" in _call("pick_hit", {"book_id": bid, "guid": "m1"}, admin)[1]
+    db.set_setting("mcp_pick", "0")
+
+
+def test_mcp_pick_history_separates_outcomes():
+    from abw import mcp
+    db.init()
+    c = db.conn()
+    bid = c.execute("INSERT INTO book(lang, title, author, owned) VALUES('de','Die Kleptomanin','Agatha Christie',0)").lastrowid
+    rows = [("done", 0, 65, None, None), ("rejected", 0, 60, "Gesprochen wird Englisch, gesucht ist Deutsch", None),
+            ("failed", 0, 55, "Tot: keine Quelle", None), ("done", 1, 90, None, None), ("rejected", 0, 50, "Nicht besser als das Buch im Bestand", 1)]
+    for i, (state, auto, score, err, rep) in enumerate(rows):
+        c.execute("INSERT INTO download(book_id, source, release_title, guid, marker, state, auto, score, reasons, error, replaces, created, updated)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (bid, "usenet", f"Agatha.Christie.-.Die.Kleptomanin.{i}", f"h{i}", f"abw-hist-{bid}-{i}",
+                                                       state, auto, score, '[{"points": 40, "text": "Titel passt"}]', err, rep, "2026-11-20", "2026-11-20"))
+    mine = lambda h: [x for x in h["cases"] if x["book"]["title"] == "Die Kleptomanin"]
+    got = mine(mcp.history())
+    assert [x["result"] for x in got] == ["durchgefallen", "bestanden"]  # ohne technisch gescheitert, Upgrade, Automatik
+    assert got[0]["why"].startswith("Gesprochen") and got[0]["reasons_then"] == ["+40 Titel passt"] and got[0]["by"] == "von Hand"
+    assert len(mine(mcp.history(include_failed=True))) == 3
+    assert [x["result"] for x in mine(mcp.history(scope="all", outcome="passed"))] == ["bestanden", "bestanden"]
+    c.execute("UPDATE download SET reasons='[\"Titel passt\"]' WHERE guid='h3' AND book_id=?", (bid,))  # älteres Format
+    assert mine(mcp.history(scope="all", outcome="passed"))[0]["reasons_then"] == ["Titel passt"]
+    admin = {"id": 1, "name": "A", "role": "admin"}
+    assert "pick_history" in {t["name"] for t in mcp.tool_list(admin)} and "pick_history" not in {t["name"] for t in mcp.tool_list({"id": 2, "role": "user"})}

@@ -293,7 +293,7 @@ def token_user(token: str | None, kind: str) -> dict | None:
     if not token:
         return None
     c = db.conn()
-    row = c.execute("SELECT t.id AS token_id, t.user_id, u.id, u.name, u.role FROM user_token t LEFT JOIN user u ON u.id=t.user_id"
+    row = c.execute("SELECT t.id AS token_id, t.name AS token_name, t.user_id, u.id, u.name, u.role FROM user_token t LEFT JOIN user u ON u.id=t.user_id"
                     " WHERE t.token_hash=? AND t.kind=?", (_digest(token), kind)).fetchone()
     if not row:
         return None
@@ -303,6 +303,8 @@ def token_user(token: str | None, kind: str) -> dict | None:
         user = dict(OPEN_USER)
     else:
         user = _public(row)
+    if kind == "api":
+        user["key"] = row["token_name"]  # Name des Schlüssels: zeigt später, welcher Assistent etwas gestartet hat
     c.execute("UPDATE user_token SET last_used=? WHERE id=?", (_stamp(), row["token_id"]))
     return user
 

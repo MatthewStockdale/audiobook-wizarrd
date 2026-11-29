@@ -88,7 +88,8 @@ def test_single_word_before_colon_is_not_a_title_match():
     sw = dict(title="Star Wars: Convergence", author="Zoraida Córdova", series="Star Wars", sequence="1", lang="en", runtime_min=808)
     assert score(sw, {"title": "Star Wars-Thrawn 01", "size": 2_400_000_000}, ["Star Wars: Thrawn"])["verdict"] != "sicher"
     tiny = dict(title="Tiny Dungeon Core 2: A LitRPG Adventure", author="X Y", series="Tiny Dungeon Core", sequence="2", lang="en", runtime_min=500)
-    assert score(tiny, {"title": "Tiny.Dungeon.Core.Book.2", "size": 400_000_000}, ["Tiny Dungeon Core: A LitRPG Adventure"])["verdict"] == "sicher"
+    # ohne Autor im Namen −15: nicht mehr sicher, aber auch nicht verworfen
+    assert score(tiny, {"title": "Tiny.Dungeon.Core.Book.2", "size": 400_000_000}, ["Tiny Dungeon Core: A LitRPG Adventure"])["verdict"] == "unsicher"
     sea = dict(title="A Wizard of Earthsea", author="Ursula K. Le Guin", series="Earthsea", sequence="1", lang="en", runtime_min=430)
     assert score(sea, {"title": "A Wizard of Earthsea - BBC Radio - Ursula K. Le Guin [MP3]", "size": 200_000_000, "source": "audiobookbay"}, [])["verdict"] != "sicher"
     assert score(sea, {"title": "A Wizard of Earthsea - Ursula K. Le Guin [MP3]", "size": 200_000_000, "source": "audiobookbay", "seeders": 1}, [])["verdict"] == "sicher"

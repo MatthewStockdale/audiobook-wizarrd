@@ -451,3 +451,31 @@ def test_title_split_ignores_common_wrapper_folder(tmp_path, monkeypatch):
     p = bundle.plan(tmp_path, books, 1, 2)
     assert "nach Titel" in p["how"] and "02 Short Pieces" in p["how"] and p["misfit"] == []
     assert [len(p["parts"][i]) for i in (1, 2)] == [1, 1]
+
+
+def test_title_that_only_the_wrapper_folder_carries_is_ignored(tmp_path, monkeypatch):
+    """Hülle «Miss.Marple-Mysteries/», im Katalog auch «Miss Marple: The Complete Short Stories»: passte auf jede Datei, nichts wurde zugeordnet."""
+    books = [dict(id=1, title="The Moving Finger", sequence="3", runtime_min=60), dict(id=2, title="Sleeping Murder", sequence="12", runtime_min=60),
+             dict(id=3, title="Miss Marple: The Complete Short Stories", sequence="12.5", runtime_min=60)]
+    _fake_pack(tmp_path, monkeypatch, {"!Miss.Marple-Mysteries/04--The_Moving_Finger--CD": [60],
+                                       "!Miss.Marple-Mysteries/13--Sleeping_Murder--CD": [60],
+                                       "!Miss.Marple-Mysteries/02--The_Thirteen_Problems--CD": [60]})
+    files = sorted(tmp_path.rglob("*.mp3"), key=bundle._natural)
+    groups, unknown = bundle.by_title(tmp_path, files, books)
+    assert set(groups) == {1, 2} and unknown == ["02--The_Thirteen_Problems--CD"]
+
+
+def test_hidden_pack_by_title_is_recognised_when_only_some_volumes_fit(tmp_path, monkeypatch):
+    """Wie bei `bundle.plan`: ein Band mit abweichender Laufzeit (andere Aufnahme) verhindert die Erkennung nicht mehr."""
+    db.init()
+    c = db.conn()
+    sid = c.execute("INSERT INTO series(name, norm) VALUES('Poirot','poirot')").lastrowid
+    eid = c.execute("INSERT INTO edition(series_id, lang, name, norm) VALUES(?,?,?,?)", (sid, "en", f"Poirot {sid}", f"poirot{sid}")).lastrowid
+    for n, t in ((1, "The Big Four"), (2, "Dumb Witness"), (3, "The Hollow")):
+        c.execute("INSERT INTO book(edition_id, lang, title, sequence, seq, runtime_min, owned) VALUES(?,?,?,?,?,?,0)", (eid, "en", t, str(n), n, 60))
+    book = dict(c.execute("SELECT b.*, e.name series FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.edition_id=? AND b.seq=1", (eid,)).fetchone())
+    _fake_pack(tmp_path, monkeypatch, {"Pack/05--The_Big_Four": [40], "Pack/16--Dumb_Witness": [60], "Pack/24--The_Hollow": [60]})
+    files = sorted(tmp_path.rglob("*.mp3"), key=bundle._natural)
+    assert search._span_by_title(book, files, tmp_path) == (1, 3)
+    _fake_pack(tmp_path / "x", monkeypatch, {"Pack/05--The_Big_Four": [40], "Pack/16--Dumb_Witness": [40]})
+    assert search._span_by_title(book, sorted((tmp_path / "x").rglob("*.mp3")), tmp_path / "x") is None  # kein Band passt

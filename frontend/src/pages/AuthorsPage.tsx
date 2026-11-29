@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
-import { useData } from '../api'
+import { useData, useHead } from '../api'
+import { FilterButton, FilterGroup } from '../FilterButton'
 import { Chip, Cover, Empty, ErrorBox, LangTag, Page, SkeletonGrid } from '../ui'
 import { t } from '../i18n'
 import { useAdmin } from '../session'
@@ -21,28 +22,27 @@ export default function AuthorsPage() {
   const list = useMemo(() => (data ?? []).filter(a =>
     a.name.toLowerCase().includes(q.trim().toLowerCase()) &&
     (only === 'all' || (only === 'both' ? a.en > 0 && a.de > 0 : a.more_series > 0))), [data, q, only])
+  // Erste Kacheln vom letzten Mal, bis die Autoren geladen sind
+  const head = useHead('authors', data)
+  const shownList = data ? list : !q.trim() && only === 'all' ? head ?? [] : []
   return (
     <Page title={t('Autoren')} subtitle={data ? t('{{v0}} von {{v1}} Autoren, sortiert nach Anzahl Bücher', { v0: list.length, v1: data.length }) : t('Autoren werden geladen')}>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="relative min-w-56 flex-1 sm:max-w-sm">
+      <div className="mb-5">
+        <div className="relative sm:max-w-sm">
           <label htmlFor="author-search" className="sr-only">{t('Autor suchen')}</label>
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" aria-hidden />
           <input id="author-search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Autor suchen')}
             className="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm placeholder:text-faint" />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Chip active={only === 'all'} onClick={() => setOnly('all')}>{t('Alle')}</Chip>
-          <Chip active={only === 'both'} onClick={() => setOnly('both')}>{t('Deutsch und Englisch vorhanden')}</Chip>
-          <Chip active={only === 'more'} onClick={() => setOnly('more')}>{t('Mit weiteren Serien bei Audible')}</Chip>
-        </div>
       </div>
       {admin && <DuplicateAuthors onChange={reload} />}
-      {error && !data ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <SkeletonGrid n={12} />
-        : list.length === 0 ? <Empty title={t('Kein Autor gefunden')} text={t('Prüfe die Schreibweise oder wähle den Filter «Alle».')} />
+      {error && !data && <div className="mb-5"><ErrorBox message={error} onRetry={reload} /></div>}
+      {!data && !shownList.length ? loading && <SkeletonGrid n={12} />
+        : shownList.length === 0 ? <Empty title={t('Kein Autor gefunden')} text={t('Prüfe die Schreibweise oder wähle den Filter «Alle».')} />
         : (
           <>
             <ul className="card-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {list.slice(0, shown).map(a => (
+              {shownList.slice(0, shown).map(a => (
                 <li key={a.key}>
                   <Link to={`/autor/${a.key}`} className="group flex h-full gap-4 rounded-xl border border-line bg-surface p-4 transition duration-200 hover:border-faint hover:shadow-[var(--shadow)]">
                     <div className="flex w-24 shrink-0 items-center">
@@ -84,6 +84,15 @@ export default function AuthorsPage() {
             )}
           </>
         )}
+      <FilterButton active={only === 'all' ? 0 : 1} onReset={() => setOnly('all')}>
+        <FilterGroup label={t('Zeigen')}>
+          <div className="flex flex-wrap gap-2">
+            <Chip active={only === 'all'} onClick={() => setOnly('all')}>{t('Alle')}</Chip>
+            <Chip active={only === 'both'} onClick={() => setOnly('both')}>{t('Deutsch und Englisch vorhanden')}</Chip>
+            <Chip active={only === 'more'} onClick={() => setOnly('more')}>{t('Mit weiteren Serien bei Audible')}</Chip>
+          </div>
+        </FilterGroup>
+      </FilterButton>
     </Page>
   )
 }

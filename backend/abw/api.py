@@ -1,3 +1,4 @@
+import gzip
 import json
 import os
 import re
@@ -7,14 +8,14 @@ from functools import lru_cache
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, folders, foryou, i18n, icsfeed, importer, integrity, invites, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, plugins, push, ratings, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, folders, foryou, i18n, icsfeed, importer, integrity, invites, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, player, plugins, push, ratings, readalong, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -404,9 +405,9 @@ def external(request: Request) -> bool:
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Prüfen, Aufgaben, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch)?)?|singles(/[^/]+)?|library/tags|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
-                       r"|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
-USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test)"
-                        r"|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
+                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
+USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
+                        r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -442,6 +443,8 @@ async def guard(request: Request, call_next):
     i18n.lang.set(i18n.pick(request.headers.get("x-abw-lang")))
     if path.startswith("/api/invite/"):
         return await call_next(request)  # Einladung: ohne Anmeldung lesbar, zeigt nur Adressen und Namen
+    if path == "/api/push/app/inbox":
+        return await call_next(request)  # Android-App: der Geräteschlüssel im Kopf ist die Anmeldung (prüft push.inbox)
     if path in ("/api/calendar.ics", "/api/feed.atom"):
         # Kalender-Apps schicken kein Cookie: der Schlüssel im Link gilt nur für diese eine Adresse
         user = auth.token_user(request.query_params.get("token"), "ics")
@@ -908,6 +911,32 @@ def push_unsubscribe(body: PushEnd, request: Request):
     return {"ok": True}
 
 
+class PushApp(BaseModel):
+    token: str
+    on: bool = True
+
+
+@app.post("/api/push/app")
+def push_app(body: PushApp, request: Request):
+    """Android-App an- oder abmelden (mit der Sitzung der Weboberfläche in der App)."""
+    try:
+        if body.on:
+            push.subscribe_app(me(request)["id"], body.token, request.headers.get("user-agent", ""))
+        else:
+            push.unsubscribe_app(me(request)["id"], body.token)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True}
+
+
+@app.get("/api/push/app/inbox")
+def push_app_inbox(request: Request):
+    msgs = push.inbox(request.headers.get("x-abw-device", ""))
+    if msgs is None:
+        raise HTTPException(404, "Gerät nicht angemeldet.")
+    return {"messages": msgs}
+
+
 @app.post("/api/push/test")
 def push_test(request: Request):
     uid = me(request)["id"]
@@ -1347,7 +1376,13 @@ def manual_hide(body: ManualHide):
 @app.get("/api/upgrade")
 def upgrade_overview():
     """Bücher im Bestand mit schwacher Datenrate oder zu kurz, mit dem Stand der Suche nach einer besseren Fassung."""
-    return upgrade.overview()
+    return _upgrade_tr(upgrade.overview())
+
+
+def _upgrade_tr(ov: dict) -> dict:
+    for x in ov["items"]:
+        x["reason_text"] = i18n.tr(x["reason_text"])
+    return ov
 
 
 class UpgradeSettings(BaseModel):
@@ -1359,7 +1394,7 @@ def upgrade_settings(body: UpgradeSettings):
     if not 8 <= body.kbps <= 256:
         raise HTTPException(400, "Die Schwelle muss zwischen 8 und 256 kbit/s liegen")
     db.set_setting("upgrade_kbps", str(body.kbps))
-    return upgrade.overview()
+    return _upgrade_tr(upgrade.overview())
 
 
 @app.post("/api/upgrade/{book_id}")
@@ -1667,6 +1702,243 @@ def ratings_set(book_id: int, body: Rate, request: Request):
 
 class Mark(BaseModel):
     finished: bool
+
+
+class PlayerStart(BaseModel):
+    book_id: int
+
+
+class PlayerTime(BaseModel):
+    currentTime: float = Field(default=0, ge=0, le=10_000_000, allow_inf_nan=False)
+    timeListened: float = Field(default=0, ge=0, le=86_400, allow_inf_nan=False)
+
+
+@app.post("/api/player/start")
+def player_start(body: PlayerStart, request: Request):
+    try:
+        return player.start(me(request)["id"], body.book_id)
+    except listened.NeedLogin as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ConnectionError, httpx.HTTPError) as exc:
+        raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
+
+
+@app.get("/api/player/session/{session_id}/track/{index}")
+def player_track(session_id: str, index: int, request: Request):
+    player.safe_id(session_id)
+    if index < 0 or index > 100000:
+        raise HTTPException(404, "Audiotrack nicht gefunden")
+    range_header = request.headers.get("range")
+    if range_header and (len(range_header) > 100 or not re.fullmatch(r"bytes=\d+-\d*|bytes=-\d+", range_header)):
+        raise HTTPException(400, "Ungültiger Byte-Bereich")
+    try:
+        http = listened._client_for(me(request)["id"])
+        try:
+            session = player.checked_session(http, session_id)
+            if session.get("playMethod") != 0 or index not in [t.get("index") for t in session.get("audioTracks", [])]:
+                raise HTTPException(404, "Audiotrack nicht gefunden")
+            req = http.build_request("GET", f"/public/session/{session_id}/track/{index}",
+                                     headers={"Range": range_header} if range_header else {})
+            upstream = http.send(req, stream=True)
+            if upstream.status_code not in (200, 206, 416):
+                upstream.close()
+                raise HTTPException(502, "Audiotrack nicht verfügbar")
+        except BaseException:
+            http.close()
+            raise
+    except listened.NeedLogin as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ConnectionError, httpx.HTTPError) as exc:
+        raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
+
+    def chunks():
+        try:
+            yield from upstream.iter_bytes(chunk_size=64 * 1024)
+        finally:
+            upstream.close()
+            http.close()
+
+    allowed = ("content-type", "content-length", "content-range", "accept-ranges")
+    headers = {k: upstream.headers[k] for k in allowed if k in upstream.headers}
+    return StreamingResponse(chunks(), status_code=upstream.status_code, headers=headers)
+
+
+@app.post("/api/player/session/{session_id}/sync")
+def player_sync(session_id: str, body: PlayerTime, request: Request):
+    return _player_command(request, session_id, "sync", body)
+
+
+@app.post("/api/player/session/{session_id}/close")
+def player_close(session_id: str, body: PlayerTime, request: Request):
+    return _player_command(request, session_id, "close", body)
+
+
+def _player_command(request: Request, session_id: str, action: str, body: PlayerTime):
+    player.safe_id(session_id)
+    try:
+        player.command(me(request)["id"], session_id, action, body.model_dump())
+    except listened.NeedLogin as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ConnectionError, httpx.HTTPError) as exc:
+        raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
+    return {"ok": True}
+
+
+def _abs_call(fn, *args):
+    """Aufruf mit der Audiobookshelf-Sitzung des Benutzers, Fehler als verständliche Antwort."""
+    try:
+        return fn(*args)
+    except listened.NeedLogin as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ConnectionError, httpx.HTTPError) as exc:
+        raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
+
+
+class PlayerBookmark(BaseModel):
+    time: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
+    title: str = Field(default="", max_length=200)
+
+
+class PlayerShare(BaseModel):
+    book_id: int
+    start: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
+    seconds: int = Field(ge=5, le=player.SHARE_MAX)
+
+
+@app.get("/api/player/book/{book_id}")
+def player_book(book_id: int, request: Request):
+    return _abs_call(player.info, me(request)["id"], book_id)
+
+
+@app.get("/api/player/book/{book_id}/ebook-text")
+def player_ebook_text(book_id: int, request: Request):
+    """Text des EPUB für das Mitlesen in der App, gepackt (ganze Bücher sind einige MB gross)."""
+    me(request)
+    data = json.dumps(readalong.book_text(book_id), ensure_ascii=False, separators=(",", ":")).encode()
+    if "gzip" in (request.headers.get("accept-encoding") or ""):
+        return Response(gzip.compress(data, 6), media_type="application/json", headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+    return Response(data, media_type="application/json")
+
+
+@app.get("/api/player/book/{book_id}/sessions")
+def player_sessions(book_id: int, request: Request):
+    """Verlauf im Player und Frage am Morgen «Eingeschlafen?»: Hörsitzungen mit Anfang und Ende."""
+    return {"sessions": _abs_call(player.sessions, me(request)["id"], book_id)}
+
+
+@app.get("/api/player/book/{book_id}/queue")
+def player_queue(book_id: int, request: Request):
+    """«Als Nächstes» im Player: weitere Bände derselben Serie, danach die anderen Serien von «To Read»."""
+    return {"next": player.queue(me(request)["id"], book_id)}
+
+
+@app.post("/api/player/book/{book_id}/bookmarks")
+def player_bookmark_add(book_id: int, body: PlayerBookmark, request: Request):
+    _abs_call(player.add_bookmark, me(request)["id"], book_id, body.time, body.title)
+    return {"ok": True}
+
+
+@app.delete("/api/player/book/{book_id}/bookmarks/{time}")
+def player_bookmark_delete(book_id: int, time: int, request: Request):
+    _abs_call(player.delete_bookmark, me(request)["id"], book_id, time)
+    return {"ok": True}
+
+
+@app.post("/api/player/book/{book_id}/finished")
+def player_finished(book_id: int, request: Request):
+    """Nach dem Buchende: Stand übernehmen, nächstes Buch nennen."""
+    return _abs_call(player.finished, me(request)["id"], book_id)
+
+
+@app.post("/api/player/book/{book_id}/rate")
+def player_rate(book_id: int, body: Rate, request: Request):
+    _abs_call(player.rate, me(request)["id"], book_id, body.stars)
+    return {"ok": True}
+
+
+class PlayerOffline(BaseModel):
+    session: str = Field(min_length=20, max_length=44)
+    startTime: float = Field(default=0, ge=0, le=10_000_000, allow_inf_nan=False)
+    currentTime: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
+    timeListened: float = Field(default=0, ge=0, le=7 * 86_400, allow_inf_nan=False)
+    startedAt: int = Field(ge=1_500_000_000_000, le=4_000_000_000_000)
+    updatedAt: int = Field(ge=1_500_000_000_000, le=4_000_000_000_000)
+    finished: bool = False
+
+
+@app.get("/api/player/offline/plan")
+def player_offline_plan(request: Request, current: int | None = None, have: str = ""):
+    """Android-App: welche Bücher sie für offline bereithält (aktuelles Buch, nächste Bände, nächste Serie)."""
+    if len(have) > 4000 or not re.fullmatch(r"(\d{1,9}(,\d{1,9})*)?", have):
+        raise HTTPException(400, "Ungültige Liste")
+    return player.offline_plan(me(request)["id"], current, [int(x) for x in have.split(",") if x])
+
+
+@app.get("/api/player/book/{book_id}/download")
+def player_download(book_id: int, request: Request):
+    return _abs_call(player.download, me(request)["id"], book_id)
+
+
+@app.get("/api/player/book/{book_id}/file/{index}")
+def player_file(book_id: int, index: int, request: Request):
+    """Eine Audiodatei zum Herunterladen, mit Byte-Bereichen, damit die App abgebrochene Downloads fortsetzt."""
+    if index < 0 or index > 100000:
+        raise HTTPException(404, "Audiotrack nicht gefunden")
+    range_header = request.headers.get("range")
+    if range_header and (len(range_header) > 100 or not re.fullmatch(r"bytes=\d+-\d*", range_header)):
+        raise HTTPException(400, "Ungültiger Byte-Bereich")
+    uid = me(request)["id"]
+    path, mime = _abs_call(player.file_source, uid, book_id, index)
+    try:
+        http = listened._client_for(uid)
+        try:
+            upstream = http.send(http.build_request("GET", path, headers={"Range": range_header} if range_header else {}), stream=True)
+            if upstream.status_code not in (200, 206, 416):
+                upstream.close()
+                raise HTTPException(502, "Audiodatei nicht verfügbar")
+        except BaseException:
+            http.close()
+            raise
+    except listened.NeedLogin as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ConnectionError, httpx.HTTPError) as exc:
+        raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
+
+    def chunks():
+        try:
+            yield from upstream.iter_bytes(chunk_size=256 * 1024)
+        finally:
+            upstream.close()
+            http.close()
+
+    headers = {k: upstream.headers[k] for k in ("content-length", "content-range", "accept-ranges") if k in upstream.headers}
+    return StreamingResponse(chunks(), status_code=upstream.status_code, media_type=mime, headers=headers)
+
+
+@app.post("/api/player/book/{book_id}/offline")
+def player_offline(book_id: int, body: PlayerOffline, request: Request):
+    """Offline gehörte Zeit und Position nachtragen, sobald die App wieder Netz hat."""
+    _abs_call(player.offline_progress, me(request)["id"], book_id, body.model_dump())
+    return {"ok": True}
+
+
+@app.post("/api/player/share")
+def player_share(body: PlayerShare, request: Request):
+    return player.share_create(me(request)["id"], body.book_id, body.start, body.seconds)
+
+
+@app.get("/api/player/share/{token}")
+def player_share_info(token: str):
+    return player.share_info(token)
+
+
+@app.get("/api/player/share/{token}/audio")
+def player_share_audio(token: str):
+    try:
+        path = player.share_audio(token)
+    except (ConnectionError, httpx.HTTPError) as exc:
+        raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
+    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/listened")
@@ -2017,18 +2289,26 @@ def mcp_get():
 
 
 class McpSettings(BaseModel):
-    write: bool
+    write: bool | None = None
+    pick: bool | None = None
+    pick_daily: int | None = None
 
 
 @app.get("/api/mcp/settings")
-def mcp_settings():
-    return {"write": mcp.writable(), "tools": [t["name"] for t in mcp.tool_list()]}
+def mcp_settings(request: Request):
+    return {"write": mcp.writable(), "pick": mcp.writable("mcp_pick"), "pick_daily": int(db.setting("mcp_pick_daily") or 0),
+            "picks_today": mcp.picks_today(), "tools": [t["name"] for t in mcp.tool_list(me(request))]}
 
 
 @app.post("/api/mcp/settings")
-def mcp_settings_set(body: McpSettings):
-    db.set_setting("mcp_write", "1" if body.write else "0")
-    return mcp_settings()
+def mcp_settings_set(body: McpSettings, request: Request):
+    if body.write is not None:
+        db.set_setting("mcp_write", "1" if body.write else "0")
+    if body.pick is not None:
+        db.set_setting("mcp_pick", "1" if body.pick else "0")
+    if body.pick_daily is not None:
+        db.set_setting("mcp_pick_daily", str(max(0, min(body.pick_daily, 100))))
+    return mcp_settings(request)
 
 
 @app.get("/api/metrics")

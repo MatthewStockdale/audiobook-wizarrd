@@ -47,7 +47,7 @@ function FolderRow({ it, onChange }: { it: Item; onChange: () => void }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="break-words font-semibold">{it.name}</p>
-          <p className="text-sm text-muted">{it.root} · {it.rel} · {t('{{n}} Audiodateien', { n: it.files })} · {size(it.bytes)}{it.modified ? ` · ${fmtDateTime(it.modified)}` : ''}</p>
+          <p className="text-sm text-muted">{t(it.root)} · {it.rel} · {t('{{n}} Audiodateien', { n: it.files })} · {size(it.bytes)}{it.modified ? ` · ${fmtDateTime(it.modified)}` : ''}</p>
         </div>
         <Button onClick={hide} title={t('Diesen Ordner nicht mehr anzeigen')}><EyeOff size={14} aria-hidden />{t('Ausblenden')}</Button>
       </div>
@@ -94,7 +94,7 @@ export function ManualImport() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
-          {t('Ordner aus {{v0}}, die zu keinem ABW-Download gehören. «Übernehmen» kopiert den Ordner, danach prüft und legt ABW ihn ab wie jeden Download. Der Ordner selbst bleibt unverändert.', { v0: data.roots.map(r => r.name).join(', ') })}
+          {t('Ordner aus {{v0}}, die zu keinem ABW-Download gehören. «Übernehmen» kopiert den Ordner, danach prüft und legt ABW ihn ab wie jeden Download. Der Ordner selbst bleibt unverändert.', { v0: data.roots.map(r => t(r.name)).join(', ') })}
         </p>
         <Button onClick={() => { setRefresh(n => n + 1); reload() }}><RefreshCw size={14} aria-hidden />{t('Neu einlesen')}</Button>
       </div>

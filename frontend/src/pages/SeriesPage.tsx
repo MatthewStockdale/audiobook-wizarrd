@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
-import { useData, type Flag, type LibraryTags, type Series, type SingleGroup } from '../api'
+import { useData, useHead, type Flag, type LibraryTags, type Series, type SingleGroup } from '../api'
 import { SeriesCard, SingleCard } from '../SeriesCard'
 import { Chip, Empty, ErrorBox, GRID, Page, SkeletonGrid, STATUS } from '../ui'
+import { FilterButton, FilterGroup } from '../FilterButton'
 import { useAdmin, useLangs } from '../session'
 import { Link } from 'react-router-dom'
 import type { SetupState } from '../SetupWizard'
@@ -97,7 +98,12 @@ export default function SeriesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- gt hängt nur an lt
   }, [byLang, q, flag, sort, genre, tag, wisher, lt, wished])
 
-  const reset = () => { setQ(''); setFlag(null); setLang('all'); setGenre(''); setTag(''); setWisher('') }
+  // Erste Karten der ungefilterten Ansicht vom letzten Mal, bis der Bestand geladen ist
+  const head = useHead('series', data && singles ? all : null)
+  const plain = !q.trim() && !flag && lang === 'all' && !genre && !tag && !wisher && sort === 'name'
+  const active = [flag, lang !== 'all', genre, tag, wisher, sort !== 'name'].filter(Boolean).length
+  const resetFilters = () => { setFlag(null); setLang('all'); setGenre(''); setTag(''); setWisher(''); setSort('name') }
+  const reset = () => { setQ(''); resetFilters() }
   return (
     <Page title={t('Serien')} subtitle={data ? t('{{v0}} von {{v1}} Serien', { v0: list.length, v1: all.length }) : t('Bestand wird geladen')}>
       {setup && !setup.auto_on && (
@@ -105,8 +111,8 @@ export default function SeriesPage() {
           {t('Die Automatik ist aus: ABW sucht, lädt und legt nichts selbst ab.')}{' '}<Link to="/aufgaben" className="font-semibold text-accent underline-offset-4 hover:underline">{t('Automatik einschalten')}</Link>
         </p>
       )}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative min-w-56 flex-1 sm:max-w-sm">
+      <div className="mb-5">
+        <div className="relative sm:max-w-sm">
           <label htmlFor="series-search" className="sr-only">{t('Serie, Buch oder Autor suchen')}</label>
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" aria-hidden />
           <input id="series-search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Serie, Buch oder Autor suchen')}
@@ -116,40 +122,11 @@ export default function SeriesPage() {
               className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-faint hover:text-text"><X size={15} aria-hidden /></button>
           )}
         </div>
-        {langs.length > 1 && <div className="flex gap-1 rounded-lg border border-line bg-surface p-1" role="group" aria-label={t('Sprache')}>
-          {(['all', ...langs] as const).map(l => (
-            <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
-              className={`min-h-8 rounded-md px-3 text-sm font-medium transition-colors ${lang === l ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}>
-              {l === 'all' ? t('Alle Sprachen') : l === 'en' ? t('Englisch') : t('Deutsch')}
-            </button>
-          ))}
-        </div>}
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
-          <FilterSelect id="series-genre" label={t('Genre')} value={genre} onChange={setGenre} options={options.genres} all={t('Alle Genres')} />
-          <FilterSelect id="series-tag" label={t('Tag')} value={tag} onChange={setTag} options={options.tags} all={t('Alle Tags')} />
-          {admin && <FilterSelect id="series-wisher" label={t('Gewünscht von')} value={wisher} onChange={setWisher} options={options.wishers} all={t('Alle Wünsche')} />}
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <label htmlFor="series-sort" className="text-sm text-muted">{t('Sortierung')}</label>
-          <select id="series-sort" value={sort} onChange={e => setSort(e.target.value as Sort)}
-            className="h-10 rounded-lg border border-line bg-surface px-3 text-sm">
-            {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </div>
       </div>
-      <div className="mb-5 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={t('Nach Status filtern')}>
-        <Chip active={!flag} onClick={() => setFlag(null)} count={byLang.length}>{t('Alle')}</Chip>
-        {FILTERS.filter(f => counts[f]).map(f => {
-          const Icon = STATUS[f].icon
-          return (
-            <Chip key={f} active={flag === f} onClick={() => setFlag(flag === f ? null : f)} count={counts[f]}>
-              <Icon size={14} aria-hidden style={flag === f ? undefined : { color: STATUS[f].color }} />{STATUS[f].label}
-            </Chip>
-          )
-        })}
-      </div>
-      {error && !data ? <ErrorBox message={error} onRetry={reload} />
-        : loading && !data ? <SkeletonGrid />
+      {error && !data && <div className="mb-5"><ErrorBox message={error} onRetry={reload} /></div>}
+      {!data ? (plain && head?.length
+          ? <div className={GRID}>{head.map(it => it.kind === 'series' ? <SeriesCard key={it.s.id} s={it.s} /> : <SingleCard key={`e-${it.g.key}`} g={it.g} />)}</div>
+          : loading && <SkeletonGrid />)
         : list.length === 0 ? (
           <Empty title={t('Keine Serie passt zu diesen Filtern')}
             text={t('Ändere die Suche oder setze die Filter zurück, um wieder alle Serien zu sehen.')}
@@ -167,6 +144,47 @@ export default function SeriesPage() {
             )}
           </>
         )}
+      <FilterButton active={active} onReset={resetFilters}>
+        {langs.length > 1 && (
+          <FilterGroup label={t('Sprache')}>
+            <div className="flex gap-1 rounded-lg border border-line bg-bg p-1" role="group" aria-label={t('Sprache')}>
+              {(['all', ...langs] as const).map(l => (
+                <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
+                  className={`min-h-9 flex-1 rounded-md px-3 text-sm font-medium transition-colors ${lang === l ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}>
+                  {l === 'all' ? t('Alle') : l === 'en' ? t('Englisch') : t('Deutsch')}
+                </button>
+              ))}
+            </div>
+          </FilterGroup>
+        )}
+        <FilterGroup label={t('Status')}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('Nach Status filtern')}>
+            <Chip active={!flag} onClick={() => setFlag(null)} count={byLang.length}>{t('Alle')}</Chip>
+            {FILTERS.filter(f => counts[f] || flag === f).map(f => {
+              const Icon = STATUS[f].icon
+              return (
+                <Chip key={f} active={flag === f} onClick={() => setFlag(flag === f ? null : f)} count={counts[f] ?? 0}>
+                  <Icon size={14} aria-hidden style={flag === f ? undefined : { color: STATUS[f].color }} />{STATUS[f].label}
+                </Chip>
+              )
+            })}
+          </div>
+        </FilterGroup>
+        <FilterGroup label={t('Genre und Tags')}>
+          <div className="flex flex-col gap-2">
+            <FilterSelect id="series-genre" label={t('Genre')} value={genre} onChange={setGenre} options={options.genres} all={t('Alle Genres')} />
+            <FilterSelect id="series-tag" label={t('Tag')} value={tag} onChange={setTag} options={options.tags} all={t('Alle Tags')} />
+            {admin && <FilterSelect id="series-wisher" label={t('Gewünscht von')} value={wisher} onChange={setWisher} options={options.wishers} all={t('Alle Wünsche')} />}
+          </div>
+        </FilterGroup>
+        <FilterGroup label={t('Sortierung')}>
+          <label htmlFor="series-sort" className="sr-only">{t('Sortierung')}</label>
+          <select id="series-sort" value={sort} onChange={e => setSort(e.target.value as Sort)}
+            className={`h-11 w-full rounded-lg border bg-bg px-3 text-sm ${sort !== 'name' ? 'border-accent' : 'border-line'}`}>
+            {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </FilterGroup>
+      </FilterButton>
     </Page>
   )
 }
@@ -177,10 +195,10 @@ function FilterSelect({ id, label, value, onChange, options, all }: {
 }) {
   const list = value && !options.some(([v]) => v === value) ? [...options, [value, 0] as [string, number]] : options
   return (
-    <div className="min-w-[9rem] flex-1 sm:min-w-0 sm:flex-none">
+    <div>
       <label htmlFor={id} className="sr-only">{label}</label>
       <select id={id} value={value} onChange={e => onChange(e.target.value)}
-        className={`h-10 w-full rounded-lg sm:w-44 border bg-surface px-3 text-sm ${value ? 'border-accent text-text' : 'border-line text-muted'}`}>
+        className={`h-11 w-full rounded-lg border bg-bg px-3 text-sm ${value ? 'border-accent text-text' : 'border-line text-muted'}`}>
         <option value="">{all}</option>
         {list.map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
       </select>

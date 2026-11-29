@@ -4,6 +4,8 @@ import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, GripVertical
 import { api, fmtDate, fmtDateTime, fmtSeriesSize, useData, type BookState } from '../api'
 import { Badge, Cover, Empty, ErrorBox, LangTag, Page, SkeletonGrid } from '../ui'
 import { locale, t } from '../i18n'
+import { play as startPlayer } from '../player/store'
+import { openPlayer } from '../player/host'
 
 interface TBook {
   id: number; title: string; sequence: string | null; author: string | null; narrator: string | null; runtime_min: number | null
@@ -15,8 +17,8 @@ interface Entry {
   cover: string | null; lang: string; variant: string | null; left: number; stats: Stats; last: string; pinned?: boolean; eta?: string | null; book: TBook
   from?: string[]; why?: string[]
 }
-interface Overview { next: Entry[]; waiting: Entry[]; hours: number; pace_h: number | null; abs_url: string; recommended: Entry[]; suggested: Entry[] }
-interface Heard {
+export interface Overview { next: Entry[]; waiting: Entry[]; hours: number; pace_h: number | null; abs_url: string; recommended: Entry[]; suggested: Entry[] }
+export interface Heard {
   id: number; title: string; sequence: string | null; author: string | null; lang: string; series: string | null; series_id: number | null
   finished_at: string; key: string; cover: string | null; sent_to: string[]; count: number
   series_books: number | null; series_hours: number | null
@@ -38,6 +40,7 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
   const b = x.book
   const st = x.stats
   const play = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : null
+  const canPlay = b.state === 'owned' && !!b.abs_item_id
   const name = x.series ?? b.title
   const bookPct = Math.round((b.progress ?? 0) * 100)
   return (
@@ -81,7 +84,10 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
       </div>
       <div className="flex shrink-0 flex-col items-center">
         {children}
-        {play && (
+        {canPlay ? (
+          <button type="button" onClick={() => { startPlayer(b.id); openPlayer() }} aria-label={t('{{v0}} abspielen', { v0: b.title })} title={t('Abspielen')}
+            className="flex h-8 w-9 items-center justify-center rounded-lg text-accent hover:bg-surface-2"><Play size={16} aria-hidden /></button>
+        ) : play && (
           <a href={play} target="_blank" rel="noreferrer" aria-label={t('{{v0}} in Audiobookshelf abspielen', { v0: b.title })} title={t('Nächsten Band in Audiobookshelf öffnen')}
             className="flex h-8 w-9 items-center justify-center rounded-lg text-accent hover:bg-surface-2"><Play size={16} aria-hidden /></a>
         )}
@@ -160,8 +166,9 @@ function Picks({ onChange }: { onChange: () => void }) {
   )
 }
 
-function ListTab() {
-  const { data, error, loading, reload } = useData<Overview>('/toread')
+/** Die ganze Liste «To Read» mit Wartenden, Empfehlungen und Vorschlägen. Die Daten lädt die Übersicht «Hören», die sie auch für «Als Nächstes» braucht. */
+export function ToReadList({ src }: { src: { data: Overview | null; error: string | null; loading: boolean; reload: () => void } }) {
+  const { data, error, loading, reload } = src
   const [order, setOrder] = useState<string[] | null>(null)  // Reihenfolge während und direkt nach dem Verschieben
   const [dragKey, setDragKey] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -202,9 +209,8 @@ function ListTab() {
   return (
     <>
       {err && <ErrorBox message={err} plain />}
-      {!d.next.length && !d.waiting.length && !d.recommended.length && !d.suggested.length && <Empty title={t('Noch nichts geplant')} text={t('Setze in einer Serie «Zu To Read». Hörst du einen Band fertig und folgt ein weiterer, kommt die Serie von selbst auf die Liste.')} />}
       {d.next.length > 0 && (
-        <Block title={t('Als Nächstes')} hint={t('{{v0}} auf der Liste · nächste Bände rund {{v1}} h{{v2}}', { v0: d.next.length, v1: d.hours, v2: d.pace_h ? t(' · dein Tempo: {{h}} h pro Tag (letzte 30 Tage)', { h: d.pace_h.toLocaleString(locale()) }) : '' })}>
+        <Block title={t('To Read')} hint={t('{{v0}} auf der Liste · nächste Bände rund {{v1}} h{{v2}}', { v0: d.next.length, v1: d.hours, v2: d.pace_h ? t(' · dein Tempo: {{h}} h pro Tag (letzte 30 Tage)', { h: d.pace_h.toLocaleString(locale()) }) : '' })}>
           {pinned.map(x => <Row key={x.key} x={x} absUrl={d.abs_url} onRemove={() => remove(x.key)} />)}
           {sorted.map((x, i) => (
             <Row key={x.key} x={x} absUrl={d.abs_url} onRemove={() => remove(x.key)}
@@ -256,7 +262,7 @@ function Decide({ name, onPick }: { name: string; onPick: (a: Action) => Promise
 }
 
 /** Auswahl der Benutzer, denen eine Serie empfohlen wird. */
-function RecommendDialog({ book, onClose, onSent }: { book: Heard; onClose: () => void; onSent: () => void }) {
+export function RecommendDialog({ book, onClose, onSent }: { book: Heard; onClose: () => void; onSent: () => void }) {
   const users = useData<{ id: number; name: string }[]>('/toread/users')
   const [pick, setPick] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -270,9 +276,9 @@ function RecommendDialog({ book, onClose, onSent }: { book: Heard; onClose: () =
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-3 sm:items-center" onClick={onClose}>
+    <div className="anim-fade fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-3 sm:items-center" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="rec-title" onClick={e => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl">
+        className="anim-rise w-full max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl">
         <h2 id="rec-title" className="text-base font-semibold">«{what}{t('» weiterempfehlen')}</h2>
         <p className="mt-1 text-sm text-muted">{book.series ? t('Die Serie erscheint') : t('Das Buch erscheint')} {t('bei den gewählten Benutzern unter ihrer Liste «To Read».')}</p>
         {users.error && <ErrorBox message={users.error} plain />}
@@ -377,11 +383,7 @@ function RecommendTab() {
   )
 }
 
-type Tab = 'list' | 'recommend'
-
-/** Register kommen aus der Adresse (/to-read, /to-read/empfehlen), die Navigation zeigt sie an. */
-export default function ToReadPage({ tab }: { tab: Tab }) {
-  return tab === 'list'
-    ? <Page title={t('To Read')} subtitle={t('Was du als Nächstes hörst, eine Zeile je Serie. Zuoberst steht die Serie, die du zuletzt gehört hast.')}><ListTab /></Page>
-    : <Page title={t('Weiterempfehlen')} subtitle={t('Empfiehl Serien, die du gehört hast, anderen Benutzern.')}><RecommendTab /></Page>
+/** Seite «Weiterempfehlen» (/to-read/empfehlen), erreichbar über den Knopf in der Übersicht «Hören». */
+export default function ToReadPage() {
+  return <Page title={t('Weiterempfehlen')} subtitle={t('Empfiehl Serien, die du gehört hast, anderen Benutzern.')}><RecommendTab /></Page>
 }

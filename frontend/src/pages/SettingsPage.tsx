@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, CircleSlash, Download, FileUp, KeyRound, Link2, LogOut, RefreshCw, Save, ShieldCheck, Trash2, Unlink, UserPlus, UserRound } from 'lucide-react'
-import { api, fmtDate, useData } from '../api'
+import { api, clearCache, fmtDate, useData } from '../api'
 import { Button, ErrorBox, Page, Section, ask, prompt } from '../ui'
 import { ApiKeys } from '../ApiKeys'
 import { InvitesPanel } from '../Invite'
 import { PushPanel } from '../Push'
 import { GROUPS, GroupForm, type CfgView } from '../Connections'
 import { t } from '../i18n'
+import { appCommand, usePlayer } from '../player/store'
+import { OfflinePanel } from '../player/offline'
 
 interface Goodreads { user: string; shelf: string; added: number; owned: number; waiting: number; missing: { title: string; author: string | null }[] }
 interface User { id: number; name: string; role: 'admin' | 'user'; created: string; goodreads: boolean; has_password: boolean; abs_user_id: string | null; abs_name: string | null; abs_active: boolean }
@@ -53,7 +55,7 @@ function AuthPanel({ me, onChange }: { me: MeInfo; onChange: () => void }) {
     if (!await ask(t('Anmeldung abschalten? ABW ist danach für jeden erreichbar, der die Adresse aufrufen kann.'), t('Abschalten'))) return
     run(() => api('/auth/disable', { method: 'POST', body: JSON.stringify({ current }) }), t('Anmeldung abgeschaltet.'), true)
   }
-  const logout = async () => { await api('/auth/logout', { method: 'POST' }); window.location.reload() }
+  const logout = async () => { await api('/auth/logout', { method: 'POST' }); clearCache(); window.location.reload() }
   if (on && me.abs_name && !me.has_password) return (
     <div className={box}>
       <p className="mb-4 text-sm text-muted">
@@ -404,6 +406,22 @@ function ConnectionsSection({ onChange }: { onChange: () => void }) {
   )
 }
 
+/** Nur in der Android-App: was früher in der Leiste oben stand. */
+function AppPanel() {
+  const { state: st } = usePlayer()
+  if (st.appBridge < 3) return null
+  return (
+    <Section title={t('App')}>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => appCommand('server')}><Link2 size={15} aria-hidden />{t('Serveradresse')}</Button>
+        <Button onClick={() => appCommand('update')}><Download size={15} aria-hidden />{t('App-Update prüfen')}</Button>
+        <Button onClick={() => appCommand('reload')}><RefreshCw size={15} aria-hidden />{t('Neu laden')}</Button>
+      </div>
+      <OfflinePanel />
+    </Section>
+  )
+}
+
 export default function SettingsPage() {
   const me = useData<MeInfo>('/me')
   const admin = me.data?.role === 'admin'
@@ -434,6 +452,7 @@ export default function SettingsPage() {
           <AbsPanel users={data.users} onChange={reload} />
         </Section>
       )}
+      <AppPanel />
       <Section title={t('Push aufs Handy')}><PushPanel box={box} /></Section>
       <Section title={t('Goodreads verknüpfen')}><GoodreadsPanel key={m.goodreads.user + m.goodreads.shelf} g={m.goodreads} onChange={me.reload} /></Section>
       <Section title={t('API-Schlüssel')} hint={t('Zugang für Skripte und andere Programme')}><ApiKeys /></Section>

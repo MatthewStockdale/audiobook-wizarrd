@@ -1,0 +1,73 @@
+package app.audiobookwizarrd;
+
+/** Audiobookshelf positioniert über das ganze Buch, ExoPlayer innerhalb eines Tracks. */
+final class PlaybackPosition {
+    private PlaybackPosition() { }
+    static long globalMs(long[] offsets, int index, long localMs) {
+        return (index >= 0 && index < offsets.length ? offsets[index] : 0) + Math.max(0, localMs);
+    }
+    /** Used only on PlaybackService's single network executor, in submission order. */
+    static final class Progress {
+        interface Transport { void send(String id, boolean close, long position, long listened) throws Exception; }
+        private final Transport transport;
+        private final java.util.ArrayDeque<Pending> failed = new java.util.ArrayDeque<>();
+        private static final class Pending {
+            final String id;
+            final boolean close;
+            final long position, listened;
+            Pending(String id, boolean close, long position, long listened) {
+                this.id = id; this.close = close; this.position = position; this.listened = listened;
+            }
+        }
+        private volatile int pending;
+        Progress(Transport transport) { this.transport = transport; }
+        /** Anzahl noch nicht übertragener Stände (für die Anzeige «wartet»). */
+        int pending() { return pending; }
+        void retryPending() {
+            int retries = failed.size();
+            for (int i = 0; i < retries; i++) {
+                Pending prior = failed.removeFirst();
+                try { transport.send(prior.id, prior.close, prior.position, prior.listened); }
+                catch (Exception e) { failed.addLast(prior); }
+            }
+            pending = failed.size();
+        }
+        void send(String id, boolean close, long position, long listened) {
+            // A failed sync is not replayed after a newer position or close: carry its time forward.
+            java.util.Iterator<Pending> it = failed.iterator();
+            while (it.hasNext()) {
+                Pending prior = it.next();
+                if (prior.id.equals(id) && !prior.close) {
+                    listened += prior.listened;
+                    it.remove();
+                }
+            }
+            retryPending();
+            try { transport.send(id, close, position, listened); }
+            catch (Exception e) { failed.addLast(new Pending(id, close, position, listened)); }
+            pending = failed.size();
+        }
+    }
+    static long startMs(boolean provided, long value, long previousStart, long previousDuration) {
+        return provided ? Math.max(0, value) : Math.max(0, previousStart + previousDuration);
+    }
+    static long totalMs(long[] offsets, long[] durations, long declaredMs) {
+        long total = Math.max(0, declaredMs);
+        for (int i = 0; i < offsets.length && i < durations.length; i++) {
+            total = Math.max(total, Math.max(0, offsets[i]) + Math.max(0, durations[i]));
+        }
+        return total;
+    }
+    static int trackFor(long[] offsets, long globalMs) {
+        int result = 0;
+        for (int i = 1; i < offsets.length; i++) {
+            if (globalMs < offsets[i]) break;
+            result = i;
+        }
+        return result;
+    }
+    static long localMs(long[] offsets, long globalMs) {
+        int index = trackFor(offsets, globalMs);
+        return Math.max(0, globalMs - (offsets.length > index ? offsets[index] : 0));
+    }
+}

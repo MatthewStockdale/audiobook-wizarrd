@@ -6,6 +6,8 @@ from datetime import date, datetime, timedelta, timezone
 
 from pathlib import Path
 
+import httpx
+
 from . import bundle, config, db, importer, integrity, plugins, scoring, torrent, usenet, verify
 
 SOURCE_ORDER = {"usenet": 0, "audiobookbay": 1}  # Erweiterungen danach, nach ihrem «order»
@@ -21,8 +23,14 @@ def can_start() -> bool:
 
 ACTIVE = ("queued", "downloading", "arrived", "verified", "review", "imported")
 BLOCKING = ("failed", "rejected")  # diese Releases werden nicht noch einmal angeboten
+GONE_STATUS = (404, 410)  # Antwort beim Abruf eines Treffers, den es beim Anbieter nicht mehr gibt
 DECLINED_PENALTY = 5  # Abzug für einen Treffer, den du mit «Kein Treffer passt» schon abgelehnt hast
+SAME_TAKE_PENALTY = 40  # Abzug für einen Treffer, der nach der Grösse dieselbe Aufnahme ist wie ein an der Laufzeit durchgefallener Download
+SAME_TAKE_TOLERANCE = 0.02  # Grössenunterschied, bis zu dem zwei Treffer als dieselbe Aufnahme gelten
 HIDE_DAYS = 30  # «1 Monat ausblenden»: so lange fehlt ein Treffer in der Auswahl und die Automatik lässt ihn liegen
+PACK_SPLIT_TEXT = ". Die Länge je Band passt zu Audible; aufgeteilt wird nach Bandnummer, Titel oder Laufzeit."  # aus diagnose.runtime_finding
+PACK_UNSPLIT_TEXT = (". Die Länge je Band passt zu Audible, aber welche Bände er enthält, liess sich nicht bestimmen: nicht aufgeteilt."
+                     " Wird nicht als einzelner Band abgelegt; verwerfen oder später neu prüfen.")
 _auto: dict[int, dict] = {}  # Serien-ID -> Stand der automatischen Suche
 
 
@@ -89,9 +97,22 @@ def rejected_reasons(book_id: int) -> dict[str, str]:
     return out
 
 
+def wrong_takes(book_id: int) -> list[tuple[int, str]]:
+    """Grösse und Prüftext der Downloads dieses Bandes, die an der Laufzeit durchgefallen sind (eine andere Aufnahme)."""
+    out = []
+    for r in db.conn().execute("SELECT size, checks FROM download WHERE book_id=? AND state='rejected' AND size>0 AND checks IS NOT NULL", (book_id,)):
+        lz = next((x for x in json.loads(r["checks"]) if x.get("name") == "Laufzeit"), None)
+        if lz and lz.get("status") == "fail":
+            out.append((r["size"], lz.get("text") or ""))
+    return out
+
+
 def _mark_blocked(book_id: int, results: list[dict]) -> None:
-    """Gescheiterte Treffer gelten als verworfen, von dir abgelehnte bekommen einen Abzug (beide bleiben sichtbar)."""
+    """Gescheiterte Treffer gelten als verworfen, von dir abgelehnte bekommen einen Abzug (beide bleiben sichtbar).
+    Treffer mit fast derselben Grösse wie ein an der Laufzeit durchgefallener Download sind meist dieselbe Aufnahme
+    unter anderem Namen: Abzug, nie automatisch."""
     c = db.conn()
+    takes = wrong_takes(book_id)
     failed = rejected_reasons(book_id)
     declined = {r["guid"] for r in c.execute("SELECT guid FROM book_reject WHERE book_id=?", (book_id,))}
     hid = hidden(book_id)
@@ -105,7 +126,16 @@ def _mark_blocked(book_id: int, results: list[dict]) -> None:
         if r["guid"] in failed:
             r.update(verdict="verworfen", score=0)
             r["reasons"].insert(0, {"points": -100, "text": "Schon einmal geladen und verworfen: " + (failed[r["guid"]] or "")[:240]})
-        elif r["guid"] in declined:
+            continue
+        same = same_take(r.get("size"), takes)
+        if same:
+            r["score"] = max(0, r["score"] - SAME_TAKE_PENALTY)
+            r["reasons"].insert(0, {"points": -SAME_TAKE_PENALTY, "text": "Gleiche Grösse wie ein schon durchgefallener Download, vermutlich dieselbe Aufnahme: " + same[1][:200]})
+            if r["verdict"] == "sicher":
+                r["verdict"] = "unsicher"
+            if r["verdict"] == "unsicher" and r["score"] < 40:
+                r["verdict"] = "verworfen"
+        if r["guid"] in declined:
             # Kein hartes Aus mehr, nur ein Abzug. Automatisch gestartet wird er trotzdem nie.
             r["declined"] = True
             r["score"] = max(0, r["score"] - DECLINED_PENALTY)
@@ -145,10 +175,14 @@ def best_sure(results: list[dict]) -> dict | None:
     return next((r for r in results if r["verdict"] == "sicher" and not r.get("hidden_until")), None)
 
 
-def _sure_single(book: dict, siblings: list[str], results: list[dict], blocked: set[str]) -> bool:
-    """Gibt es schon einen sicheren Einzelband-Treffer, der weder gescheitert noch von dir abgelehnt ist?"""
+def same_take(size, takes: list[tuple[int, str]]) -> tuple[int, str] | None:
+    return next((t for t in takes if size and abs(size - t[0]) <= SAME_TAKE_TOLERANCE * t[0]), None)
+
+
+def _sure_single(book: dict, siblings: list[str], results: list[dict], blocked: set[str], takes: list[tuple[int, str]] = ()) -> bool:
+    """Gibt es schon einen sicheren Einzelband-Treffer, der weder gescheitert noch von dir abgelehnt noch dieselbe falsche Aufnahme ist?"""
     for r in results:
-        if r["guid"] in blocked:
+        if r["guid"] in blocked or same_take(r.get("size"), takes):
             continue
         s = scoring.score(book, r, siblings)
         if s["verdict"] == "sicher" and not s.get("bundle"):
@@ -182,7 +216,8 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
     enough = None
     if early_stop:
         blocked = set(rejected_reasons(book_id)) | {r["guid"] for r in c.execute("SELECT guid FROM book_reject WHERE book_id=?", (book_id,))} | set(hidden(book_id))
-        enough = lambda found: _sure_single(book, siblings, found, blocked)
+        takes = wrong_takes(book_id)
+        enough = lambda found: _sure_single(book, siblings, found, blocked, takes)
     results, errors = usenet.search(book, enough=enough) if usenet.configured() else ([], ["Usenet ist nicht eingerichtet"])
     paused = usenet.paused() if usenet.configured() else []
     if torrent.configured() and not (enough and enough(results)):
@@ -268,12 +303,24 @@ def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False)
     marker = f"abw-{book_id}-{secrets.token_hex(4)}"
     source = release.get("source") or "usenet"
     ensure_release(book, release)
-    if source == "audiobookbay":
-        nzo = torrent.submit(release["guid"], marker)
-    elif plugins.get(source):
-        nzo = plugins.get(source).submit(release["guid"], marker)
-    else:
-        nzo = usenet.submit(usenet.fetch_nzb(release["guid"]), marker)
+    try:
+        if source == "audiobookbay":
+            nzo = torrent.submit(release["guid"], marker)
+        elif plugins.get(source):
+            nzo = plugins.get(source).submit(release["guid"], marker)
+        else:
+            nzo = usenet.submit(usenet.fetch_nzb(release["guid"]), marker)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code not in GONE_STATUS:
+            raise
+        # Den Treffer gibt es beim Anbieter nicht mehr: als gescheitert merken, sonst greift die Automatik ihn bei jedem Lauf wieder
+        error = f"Den Treffer gibt es beim Anbieter nicht mehr (HTTP {exc.response.status_code})"
+        db.conn().execute(
+            "INSERT INTO download(book_id, source, indexer, release_title, guid, size, score, reasons, marker, state, error, auto, created, updated)"
+            " VALUES(?,?,?,?,?,?,?,?,?,'failed',?,?,?,?)",
+            (book_id, source, release.get("indexer"), release["title"], release.get("guid"), release.get("size"), release.get("score"),
+             json.dumps(release.get("reasons") or []), marker, error, int(auto), _now(), _now()))
+        raise ValueError(error) from exc
     span = scoring.score(book, release, _)["bundle"]  # selbst bestimmen, nicht der Oberfläche glauben
     return db.conn().execute(
         "INSERT INTO download(book_id, source, indexer, release_title, guid, size, score, reasons, marker, client_id, state,"
@@ -392,6 +439,12 @@ def verify_arrived(progress=lambda msg: None) -> str:
         book, siblings = book_ctx(r["book_id"])
         progress(f"Prüft «{book['title']}»")
         v = verify.verify(book, importer.source_dir(dict(r)), release=r["release_title"] or "", siblings=siblings)
+        pack = next((x for x in v["checks"] if x.get("kind") == "pack"), None)
+        if pack and v["verdict"] == "rejected" and not r["replaces"]:
+            # Sammelpack erkannt, aber welche Bände er enthält, war nicht zu bestimmen (sonst wäre er oben aufgeteilt worden):
+            # nicht still verwerfen, sondern unter «Entscheiden» zeigen. Als einzelner Band ablegen lässt er sich nicht.
+            pack["text"] = pack["text"].removesuffix(PACK_SPLIT_TEXT) + PACK_UNSPLIT_TEXT
+            v["verdict"] = "review"
         state = {"passed": "verified", "review": "review", "rejected": "rejected"}[v["verdict"]]
         error = next((x["text"] for x in v["checks"] if x["status"] == "fail"), None)
         if r["replaces"] and v["verdict"] != "rejected":
@@ -465,14 +518,15 @@ def ensure_catalog(book: dict) -> bool:
 
 
 def _span_by_title(book: dict, files: list, root) -> tuple[int, int] | None:
-    """Ohne passende Summe der Audible-Laufzeiten: tragen die Dateien die Titel der Bände, und passt jede Gruppe zur Laufzeit ihres Bandes,
-    ist es ein Sammelband mit diesen Bänden."""
+    """Ohne passende Summe der Audible-Laufzeiten: tragen die Dateien die Titel der Bände, und passt mindestens eine Gruppe zur Laufzeit
+    ihres Bandes, ist es ein Sammelband mit diesen Bänden. Gleiche Schwelle wie beim Aufteilen (`bundle.plan`): Bände mit abweichender
+    Laufzeit kommen dort einzeln unter «Entscheiden»."""
     books = bundle.catalog(book)
     titled = bundle.by_title(root, files, books) if len(files) > 1 else None
     if not titled:
         return None
     by_id = {b["id"]: b for b in books}
-    if not all(bundle.fits(by_id[i], sum(verify.probe(f)["duration"] for f in fs)) for i, fs in titled[0].items()):
+    if not any(bundle.fits(by_id[i], sum(verify.probe(f)["duration"] for f in fs)) for i, fs in titled[0].items()):
         return None
     seqs = [int(k) for i in titled[0] if (k := scoring.seq_key(by_id[i]["sequence"])) and k.isdigit()]
     return (min(seqs), max(seqs)) if len(seqs) >= 2 else None
@@ -551,7 +605,7 @@ def import_download(download_id: int, overwrite: bool = False) -> str:
     d = _download(download_id)
     if d["state"] not in ("verified", "review"):
         raise ValueError("Dieser Download ist nicht bereit für die Ablage")
-    if d.get("bundle"):
+    if d.get("bundle") or any(x.get("kind") == "pack" for x in json.loads(d.get("checks") or "[]")):
         raise ValueError("Ein Sammelband wird nicht als einzelner Band abgelegt")
     if d.get("replaces"):
         raise ValueError("Dieses Buch liegt schon im Bestand; möglich ist nur «Bestand ersetzen»")
@@ -758,14 +812,70 @@ def auto_run(progress=lambda msg: None) -> str:
     return f"{len(rows)} Bände gesucht: {res['started']} gestartet, {res['unsure']} mit unsicheren Treffern, {res['none']} ohne Treffer, {res['error']} Fehler"
 
 
+TOP_HIT_BUSY = 80  # ab dieser Punktzahl blendet ein laufender Treffer den Band aus, auch wenn er nicht der beste ist
+
+
+def _bundle_busy(book_ids: list[int]) -> set[int]:
+    """Bände, deren Treffer gerade für einen anderen Band lädt; sie warten, bis klar ist, ob er auch für sie taugt.
+    1. Sammelband derselben Fassung: er steht unter ihren Treffern (nicht verworfen) und, wenn sein Bandbereich bekannt ist,
+       liegt der Band darin (ein Sammelband 1-7 bringt Band 8 nicht mit). Ohne Bereich («Complete Collection») zählt jeder
+       Band der Fassung, bei dem er als Treffer steht.
+    2. Jeder andere laufende Download (auch aus einer anderen Fassung, z. B. dasselbe Buch in zwei Reihen), wenn er nach den
+       heutigen Regeln der beste nicht verworfene Treffer des Bandes ist oder mindestens TOP_HIT_BUSY Punkte hat.
+    Ist der Download fertig, ist der Band im Bestand oder Zwilling; scheitert er, steht der Band wieder unter «Treffer wählen»."""
+    c = db.conn()
+    q = ",".join("?" * len(ACTIVE))
+    packs, running = {}, {}
+    for d in c.execute(f"SELECT d.guid, d.book_id, d.state, d.bundle, d.release_title, b.edition_id, e.name series FROM download d JOIN book b ON b.id=d.book_id"
+                       f" LEFT JOIN edition e ON e.id=b.edition_id WHERE d.state IN ({q}) AND d.guid IS NOT NULL", ACTIVE):
+        if d["state"] != "imported":  # abgelegt: der Band erscheint wieder, ausser er hat damit einen Zwilling im Bestand
+            running.setdefault(d["guid"], set()).add(d["book_id"])
+        if d["edition_id"] is None:
+            continue
+        span = json.loads(d["bundle"]) if d["bundle"] else scoring.span(d["release_title"] or "", d["series"] or "")
+        if span or scoring.is_multi(scoring.plain(d["release_title"])):
+            packs[d["guid"]] = (d["book_id"], d["edition_id"], span)
+    if not (running or packs) or not book_ids:
+        return set()
+    out = set()
+    rows = c.execute(f"SELECT b.id, b.edition_id, b.sequence, r.payload FROM book b JOIN book_result r ON r.book_id=b.id"
+                     f" WHERE b.id IN ({','.join('?' * len(book_ids))})", book_ids)
+    for b in rows:
+        hits = json.loads(b["payload"]).get("results", [])
+        if not any(h.get("guid") in packs or running.get(h.get("guid"), {b["id"]}) - {b["id"]} for h in hits):
+            continue
+        key = scoring.seq_key(b["sequence"]) if b["sequence"] else None
+        for hit in hits:
+            pack = packs.get(hit.get("guid"))
+            if not pack or pack[0] == b["id"] or pack[1] != b["edition_id"] or hit.get("verdict") == "verworfen":
+                continue
+            span = pack[2] or hit.get("bundle")
+            if not span or (key and key.isdigit() and span[0] <= int(key) <= span[1]):
+                out.add(b["id"])
+                break
+        if b["id"] in out or not any(running.get(h.get("guid"), {b["id"]}) - {b["id"]} for h in hits):
+            continue
+        book, siblings = book_ctx(b["id"])  # wie unter «Treffer wählen»: mit den heutigen Regeln neu bewertet
+        for h in hits:
+            h.update(scoring.score(book, h, siblings))
+        _mark_blocked(b["id"], hits)
+        live = [h for h in hits if h["verdict"] != "verworfen"]
+        best = max((h["score"] for h in live), default=None)
+        if any(running.get(h["guid"], {b["id"]}) - {b["id"]} and (h["score"] == best or h["score"] >= TOP_HIT_BUSY) for h in live):
+            out.add(b["id"])
+    return out
+
+
 def unsure_books(fields: str = "b.id book_id, b.title, b.sequence, b.lang, e.name series, e.series_id, q.unsure, q.last_search") -> list[dict]:
-    """Fehlende Bände mit nur unsicheren Treffern (Register «Treffer wählen»)."""
-    return [dict(r) for r in db.conn().execute(
-        f"SELECT {fields} FROM book_search q JOIN book b ON b.id=q.book_id"
+    """Fehlende Bände mit nur unsicheren Treffern (Register «Treffer wählen»). Ohne Bände, deren Treffer gerade für einen anderen Band lädt."""
+    rows = [dict(r) for r in db.conn().execute(
+        f"SELECT {fields}, b.id _bid FROM book_search q JOIN book b ON b.id=q.book_id"
         " LEFT JOIN edition e ON e.id=b.edition_id WHERE q.last_result='unsure' AND (b.owned=0 OR b.id IN (SELECT book_id FROM integrity WHERE state='damaged'))"
         f" AND NOT {db.B_HAS_TWIN}"
         " AND b.id NOT IN (SELECT book_id FROM download WHERE state IN ('queued','downloading','arrived','verified','review','imported'))"
         " ORDER BY q.last_search DESC LIMIT 200")]
+    busy = _bundle_busy([r["_bid"] for r in rows])
+    return [{k: v for k, v in r.items() if k != "_bid"} for r in rows if r["_bid"] not in busy]
 
 
 def auto_overview() -> dict:

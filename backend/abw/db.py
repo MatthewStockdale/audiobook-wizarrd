@@ -144,6 +144,10 @@ CREATE TABLE IF NOT EXISTS push_sub (
     endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, agent TEXT,
     created TEXT NOT NULL, last_ok TEXT, fails INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS push_inbox (
+    id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL, payload TEXT NOT NULL, created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_inbox ON push_inbox(endpoint, id);
 CREATE TABLE IF NOT EXISTS listen_session (
     id TEXT PRIMARY KEY, abs_user_id TEXT NOT NULL, username TEXT, item_id TEXT, lang TEXT, title TEXT, author TEXT,
     day TEXT NOT NULL, started TEXT NOT NULL, updated TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, raw_seconds INTEGER,
@@ -181,6 +185,11 @@ CREATE TABLE IF NOT EXISTS toread_dismiss (user_id INTEGER NOT NULL, edition_id 
 CREATE TABLE IF NOT EXISTS toread_pick_dismiss (user_id INTEGER NOT NULL, asin TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(user_id, asin));
 -- Von Hand entfernte Serien: nicht automatisch wieder einreihen
 CREATE TABLE IF NOT EXISTS toread_skip (user_id INTEGER NOT NULL, edition_id INTEGER NOT NULL, created TEXT NOT NULL, PRIMARY KEY(user_id, edition_id));
+-- Geteilte Hörstelle (abw/player.py): kurzer Ausschnitt zum Anhören, zählt beim Empfänger nirgends
+CREATE TABLE IF NOT EXISTS player_share (
+    token TEXT PRIMARY KEY, book_id INTEGER NOT NULL, start REAL NOT NULL, seconds INTEGER NOT NULL,
+    user_id INTEGER NOT NULL, created TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );
@@ -239,6 +248,7 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("edition", "variant", "TEXT"),  # zusätzliche Fassung derselben Sprache («Rob Inglis», «BBC-Hörspiel»); NULL = Hauptfassung
     ("edition", "narr", "TEXT"),  # Sprecher, an den die Fassung gebunden ist
     ("edition", "base_id", "INTEGER"),  # Sprecher-Fassung: Hauptfassung, aus deren Audiobookshelf-Serie die Bücher kommen
+    ("download", "picked_by", "TEXT"),  # von einem KI-Assistenten über MCP gewählt: Name des API-Schlüssels
     ("edition", "vlock", "INTEGER"),  # 1 = Fassung von Hand getrennt, nicht wieder automatisch zuordnen  # ohne Audible-Serie: single = Einzelbücher, absent = nicht bei Audible, NULL = ungeprüft
 ]
 
@@ -290,7 +300,7 @@ def migrate_users(c) -> None:
     c.execute("UPDATE wishlist_item SET source='gr1' WHERE source='goodreads'")
 
 
-DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0",
+DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
             "setup_done": "0", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read"}
 
 

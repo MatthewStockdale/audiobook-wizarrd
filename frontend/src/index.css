@@ -48,5 +48,26 @@ button:disabled { cursor: not-allowed; }
 .skeleton { position: relative; overflow: hidden; background: var(--surface-2); }
 .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 6%, transparent), transparent); animation: shimmer 1.4s infinite; }
-@media (prefers-reduced-motion: reduce) { .pulse, .skeleton::after { animation: none; } * { transition-duration: 0ms !important; } }
+/* Dezente Bewegung: Blätter gleiten hoch, Dialoge und Seiten blenden weich ein */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes player-in { from { opacity: 0; transform: translateY(8%); } }
+@keyframes player-out { to { opacity: 0; transform: translateY(8%); } }
+.anim-fade { animation: fade-in .22s ease-out both; }
+.anim-fade-out { animation: fade-out .2s ease-in both; }
+.anim-rise { animation: rise .26s cubic-bezier(.2,.8,.2,1) both; }
+.anim-sheet { animation: sheet-up .34s cubic-bezier(.32,.72,0,1) both; }
+.anim-sheet-out { animation: sheet-down .22s cubic-bezier(.4,0,1,1) both; }
+@media (min-width: 640px) { .anim-sheet { animation: rise .24s cubic-bezier(.2,.8,.2,1) both; } .anim-sheet-out { animation: fade-out .18s ease-in both; } }
+.anim-page { animation: page-in .28s ease-out both; }
+.anim-player { animation: player-in .34s cubic-bezier(.32,.72,0,1) both; }
+.anim-player-out { animation: player-out .24s cubic-bezier(.4,0,1,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .pulse, .skeleton::after, .anim-fade, .anim-fade-out, .anim-rise, .anim-sheet, .anim-sheet-out, .anim-page, .anim-player, .anim-player-out { animation: none; }
+  * { transition-duration: 0ms !important; }
+}
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }

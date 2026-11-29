@@ -62,18 +62,34 @@ export function ApiKeys() {
   )
 }
 
+interface McpSettings { write: boolean; pick: boolean; pick_daily: number; picks_today: number; tools: string[] }
+
 /** Wofür die Schlüssel gut sind: MCP-Server für KI-Assistenten und Kennzahlen; ändernde MCP-Werkzeuge schaltet der Administrator frei. */
 function Interfaces() {
   const admin = useAdmin()
-  const { data, reload } = useData<{ write: boolean; tools: string[] }>(admin ? '/mcp/settings' : null)
+  const { data, reload } = useData<McpSettings>(admin ? '/mcp/settings' : null)
   const base = window.location.origin
+  const set = async (body: Partial<Pick<McpSettings, 'write' | 'pick' | 'pick_daily'>>) => { await api('/mcp/settings', { method: 'POST', body: JSON.stringify(body) }); reload() }
   return (
     <div className="space-y-2 border-t border-line pt-3 text-sm text-muted">
       <p>{t('MCP-Server für KI-Assistenten (Claude, Hermes):')} <code className="font-mono text-xs">{base}/api/mcp</code> {t('mit dem Kopf «Authorization: Bearer <Schlüssel>». Fragen wie «Was fehlt in Serie X?» oder «Was erscheint bald?».')}</p>
       {admin && <p>{t('Kennzahlen für Prometheus:')} <code className="font-mono text-xs">{base}/api/metrics</code>{t(', für Home Assistant als JSON:')} <code className="font-mono text-xs">{base}/api/metrics.json</code></p>}
       {admin && data && (
-        <Switch on={data.write} onChange={async v => { await api('/mcp/settings', { method: 'POST', body: JSON.stringify({ write: v }) }); reload() }}
+        <Switch on={data.write} onChange={v => set({ write: v })}
           label={t('KI darf Bücher hinzufügen')} hint={t('Schaltet das MCP-Werkzeug «add_wish» frei. Ohne bleibt der MCP-Server nur lesend.')} />
+      )}
+      {admin && data && (
+        <Switch on={data.pick} onChange={v => set({ pick: v })}
+          label={t('KI darf Treffer wählen')} hint={t('Schaltet «pick_hit», «decline_hits» und «hide_hit» frei, nur für Schlüssel von Administratoren. Gewählt wird aus der gespeicherten Trefferliste, die Ankunftsprüfung läuft wie immer.')} />
+      )}
+      {admin && data?.pick && (
+        <label className="flex flex-wrap items-center gap-2 font-semibold">
+          {t('Höchstens je 24 Stunden')}
+          <select className="min-h-9 rounded-lg border border-line bg-surface-2 px-2 font-normal" value={data.pick_daily} onChange={e => set({ pick_daily: Number(e.target.value) })}>
+            {[1, 3, 5, 10, 20, 50].map(n => <option key={n} value={n}>{t('{{v0}} Downloads', { v0: n })}</option>)}
+          </select>
+          <span className="font-normal text-muted">{t('bisher {{v0}}', { v0: data.picks_today })}</span>
+        </label>
       )}
     </div>
   )

@@ -134,6 +134,10 @@ def by_title(src: Path, files: list[Path], books: list[dict]) -> tuple[dict[int,
     # Gemeinsame Hülle-Ordner zählen nicht als Ordner eines Buches («Realm of the Elderlings (Robin Hobb)/01 Novels/…» neben
     # «…/02 Short Pieces/…»): sonst gelten Romane und Kurzgeschichten als ein Ordner mit bekannten und unbekannten Dateien
     base = src / Path(os.path.commonpath([f.parent.relative_to(src) for f in files]))
+    # Ein Titel, den schon die Hülle allein trägt, passt auf jede Datei und unterscheidet nichts
+    # («Miss.Marple-Mysteries/…» und der Band «Miss Marple: The Complete Short Stories»)
+    hull = set(scoring.words(" ".join(base.relative_to(src).parts)))
+    titles = [(b, t) for b, t in titles if not t <= hull]
     for f in files:
         rel = f.relative_to(base)
         top = rel.parts[0] if len(rel.parts) > 1 else None
