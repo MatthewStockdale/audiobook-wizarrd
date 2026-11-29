@@ -170,8 +170,22 @@ Audiobookshelf account, so other clients keep working side by side.
   author, narrator, language, size, omnibus, uploaded before release …). Results the same size as a download that already failed the
   runtime check are never *sure*, and a result that has disappeared at the indexer counts as failed, so the next best one is tried
 - **Guided search** for manual control, **automatic search** for the boring part (with back-off: 1, 2, 4, 7 days)
-- **Arrival check** before anything touches your library: files, runtime vs. Audible (with a diagnosis: omnibus, other recording,
-  incomplete), tags, and optionally **speech recognition** of the spoken intro (faster-whisper)
+- **Arrival check – nothing unchecked reaches your library.** Every download, manual import and quality upgrade goes through it:
+  - **Files:** every file is probed, and the first and last 30 seconds are actually decoded, which catches truncated or corrupt
+    files. It also flags zero-byte gaps left by unfinished torrents, archive parts that were not fully unpacked, and the same book
+    in two formats in one folder (the M4B is kept)
+  - **Runtime vs. Audible with a diagnosis** instead of a plain *wrong*: within a few minutes is fine, up to an hour is flagged for a
+    look. Beyond that ABW tells an **omnibus** (volume range or collection word in the name, or the runtime matches the whole
+    series, then it is split per volume) from **another recording** (dramatized instead of unabridged …), an **abridged or
+    incomplete** download and a mislabelled one
+  - **Tags:** the right volume number (ignoring *Part 01*, *(1 of 3)* and numbers that belong to the title), no title of a
+    *different* volume of the same series, title and author present
+  - **Spoken intro** *(optional, faster-whisper)*: the first 75 seconds are transcribed. Is it the right **language**, are title or
+    author named? If the tag says volume 4 but the narrator says *"Book Five"* and the runtime matches to the minute, ABW trusts
+    the intro: the tag is wrong, not the book
+  - **Narrator** from the intro, the tags and the release name against the edition you track
+  - **Verdict in plain words:** *passed* is filed automatically, *doubtful* waits under *Review* with every finding listed, and a
+    *rejected* download is never filed. Results with the same size as a download that already failed are never trusted again
 - **Omnibus downloads are split** into one folder per volume, by volume number, by title or by Audible runtimes; while an omnibus is
   downloading, the volumes it brings are hidden from *Select a result*
 - **Import** into the right folder, next to the volumes you already have; Audiobookshelf is told to rescan
@@ -542,8 +556,9 @@ Only download audiobooks you are entitled to. ABW is not affiliated with Audible
 
 **AudioBook Wizarrd** ergänzt [Audiobookshelf](https://www.audiobookshelf.org/), ähnlich wie Sonarr für Serien, und bringt einen
 eigenen Player mit Android-App mit. Es zeigt jede Hörbuch-Serie mit allen Bänden laut Audible, erkennt fehlende und angekündigte
-Bände, sucht sie auf Wunsch über Prowlarr, lädt mit SABnzbd oder qBittorrent, **prüft jeden Download** (Laufzeit, Tags, gesprochene
-Ansage) und legt ihn sauber in die Bibliothek.
+Bände, sucht sie auf Wunsch über Prowlarr, lädt mit SABnzbd oder qBittorrent, **prüft jeden Download** gründlich (jede Datei
+angespielt, Null-Lücken, Laufzeit gegen Audible mit Befund wie Sammelband oder andere Aufnahme, Bandnummer in den Tags, Sprache,
+Titel und Bandnummer in der gesprochenen Ansage, Sprecher) und legt ihn erst dann sauber in die Bibliothek.
 
 **Das kann ABW**
 - **Hören:** Weiterhören mit einem Tipp, «Als Nächstes» mit den weiteren Bänden der Serie und danach der nächsten Serie, To-Read-Liste
@@ -567,7 +582,9 @@ Ansage) und legt ihn sauber in die Bibliothek.
 - **Hörverlauf und Statistik:** Hörverlauf je Woche, Monat und Jahr (Konten, Geräte, Uhrzeiten, liegengebliebene Bücher),
   **Jahresrückblick** als Kartenfolge, Statistik zum Bestand, eigene Bewertungen und Topliste je Tag
 - **Werkstatt:** Suche über Prowlarr, Download über SABnzbd oder NZBGet und qBittorrent, Transmission, Deluge, Real-Debrid oder TorBox,
-  Bewertung jedes Treffers mit Begründung, Ankunftsprüfung (Laufzeit, Tags, gesprochene Ansage), Sammelbände aufteilen, Ablage mit
+  Bewertung jedes Treffers mit Begründung, **Ankunftsprüfung** vor jeder Ablage (jede Datei angespielt, Null-Lücken, Laufzeit
+  gegen Audible mit Befund: Sammelband, andere Aufnahme, gekürzt oder unvollständig; Bandnummer in den Tags, Sprache, Titel und Band
+  in der gesprochenen Ansage, Sprecher; Zweifelsfälle unter «Prüfen» mit allen Befunden), Sammelbände aufteilen, Ablage mit
   Audible-Match, bessere Fassungen ersetzen schlechtere, Papierkorb statt Löschen, E-Books, MP3 zu M4B, Kapitel von Audible,
   nächtliche Prüfung auf Schäden, eigene Ordnerstruktur mit Vorschau, Metadaten in die Dateien schreiben, **Qualitäts-Upgrade**,
   **Handimport** fremder Ordner mit derselben Prüfung, Mindest-Speicherplatz vor jedem Download
