@@ -89,6 +89,13 @@ app: **Downloads**) – plus notifications, and for admins the **Workshop** (the
 - **Mark as listened** in ABW, synced back to Audiobookshelf for every linked account
 
 ### 📱 Android app
+
+**Why its own app?** There are excellent Audiobookshelf clients – [Absorb](https://github.com/pounat/absorb) among them, which the author
+used for years. The ABW app exists only for what an external client can't do: your **To Read list is the play queue**, ABW **asks for
+a rating** whenever you finish a book (so *For you* and recommendations keep getting better), and admins can make **every manual
+decision** of the Workshop (pick a result, import anyway, link editions …) right from the phone. Progress goes to your own
+Audiobookshelf account, so other clients keep working side by side.
+
 - A small native app around the ABW interface: playback runs in an Android media service, so it continues with the **screen locked**,
   with lock-screen and headset controls, and the sleep timer keeps working in the background
 - **Offline listening that manages itself:** a short setup asks for the network (Wi-Fi only or also mobile data) and a storage limit
@@ -470,7 +477,8 @@ invitation page with QR codes.
 <summary><b>Do I have to use the ABW player?</b></summary>
 
 No. ABW reads and writes progress through Audiobookshelf, so you can keep using any Audiobookshelf app and switch between them.
-The ABW player adds what it knows about your series: the next volume, the To Read list, ratings and recommendations.
+The ABW player was built only for tighter integration: the To Read list is the play queue, finished books are rated right away
+(which improves recommendations), and admins can review downloads in the same app.
 </details>
 
 <details>
@@ -544,7 +552,7 @@ Ansage) und legt ihn sauber in die Bibliothek.
   5 Minuten mehr, nachts automatisch), **Verlauf je Buch** mit Sprung an Anfang oder Ende einer Sitzung, morgens die Frage
   **«Eingeschlafen?»**, nach dem Buchende der nächste Band und die Bitte um eine Bewertung, **Stelle teilen** als eigene Seite,
   Weiterempfehlen, kleines Fenster im Browser, Tastenkürzel. Der Fortschritt geht an dein eigenes Audiobookshelf-Konto
-- **Android-App:** Wiedergabe bei gesperrtem Bildschirm, **Offline-Hören**, das sich selbst verwaltet (aktuelles Buch und die nächsten
+- **Android-App:** gebaut nur für die engere Einbindung (Absorb ist ein sehr guter Client): To Read ist die Wiedergabeliste, nach jedem Buch kommt die Bitte um eine Bewertung (bessere Empfehlungen), und Administratoren treffen alle Entscheide der Werkstatt direkt in der App. Dazu Wiedergabe bei gesperrtem Bildschirm, **Offline-Hören**, das sich selbst verwaltet (aktuelles Buch und die nächsten
   3 Bände, Speicherrahmen 3–10 GB, nur WLAN oder auch mobil, Löschregeln, Anheften), Tab «Downloads», **Mitlesen** im E-Book
   Wort für Wort mit Spracherkennung im Gerät (whisper.cpp, nichts verlässt das Handy), Benachrichtigungen, Updates aus den
   GitHub-Releases
