@@ -1,27 +1,63 @@
-# Android-Hülle für AudioBook Wizarrd
+# AudioBook Wizarrd for Android
 
-Diese App lädt die bestehende ABW-Weboberfläche **direkt von deiner eigenen Instanz** in einer Android-WebView. URL beim ersten Start eingeben; danach bleibt die Sitzung erhalten. Web-Änderungen kommen beim nächsten Laden vom Server, ohne neue APK. Seit 2.2 hält der Service Worker (`frontend/public/sw.js`) die Oberfläche für den Start ohne Netz vor.
+A small native app around the ABW web interface. The interface itself is loaded from **your own ABW server**, so most new
+features arrive with a server update, without a new APK. The native part does what a browser tab can't: playback in the
+background, offline downloads, notifications, read-along and self-updates.
 
-## Installation und Sicherheit
+Download the signed APK from the [releases](https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=app-v&expanded=true)
+(tags `app-v…`). Signing certificate SHA-256:
+`4c7589b7db6fb76ef68991820dd683d2b15eb58f68dfacfee52367905e3a7d01`.
 
-- Android 8+; App-Kennung `app.audiobookwizarrd`; eine eigene Kennung (etwa für Updates über eine schon installierte App) steht als `abw.applicationId=…` in `android/local.properties`, die nicht ins Repository gehört. Version 1.1 ergänzt einen nativen Media3-Player unter „Hören“. Er benötigt gleichzeitig den neuen ABW-Server-Endpunkt `/api/player/`; die APK allein kann ohne Server-Update noch nicht abspielen. Hörbuch-Streams bleiben in der Android-MediaSession beim Sperren des Bildschirms aktiv. Der Server delegiert über die gespeicherte **eigene** Audiobookshelf-Sitzung des ABW-Benutzers; die APK erhält keinen ABS-Token. Unterstützt werden direkt abspielbare Tracks (insbesondere MP3/M4B), **kein HLS-Transcoding** (Offline-Download seit 2.2). Das Android-Playerfenster bietet Pause, 15 s zurück, 30 s vor, Position und Tempo; die Android-Mediensteuerung liefert systemweite Play/Pause/Seek-Funktionen. Ein echter Handytest steht aus.
-- Server-URL: HTTPS (empfohlen) oder HTTP mit privater IPv4-Adresse (10/8, 172.16/12, 192.168/16). HTTP überträgt Login-Daten unverschlüsselt; nur in einem vertrauenswürdigen Heimnetz benutzen. Für auswärtigen Zugriff HTTPS mit gültigem Zertifikat verwenden; Zertifikatsfehler werden nicht übergangen.
-- Login erfolgt ausschließlich an deine ABW-Instanz, keine Zugangsdaten sind in der APK eingebettet. Die Serveradresse lässt sich über das sichtbare ⋮-Menü ändern. Links zu anderen Domains öffnen im Systembrowser. Dateiuploads nutzen die Android-Dateiauswahl; Downloads gehen über den DownloadManager.
-- Browser-Push in einer Android-WebView ist **nicht** dasselbe wie Android-Firebase-Push. Diese APK bietet vorerst keine nativen Hintergrund-Benachrichtigungen; für Push weiterhin die ABW-PWA in Chrome oder ntfy verwenden.
-- Version 1.4 zeigt den Player **direkt unter der Überschrift „To Read“ innerhalb von „Hören“**, mit Cover, Titel, Buch-Zeitleiste und Steuerung im ABW-Webdesign. Die separate Android-Player-Activity entfällt; ein Media3-Dienst übernimmt weiterhin Hintergrundwiedergabe, Sperrbildschirm und Hörfortschritt. Die Weboberfläche schaltet den Inline-Player erst nach bestätigter Antwort der neuen Android-Brücke frei, damit alte APKs nicht versehentlich den separaten Player starten. Das Cover benötigt das optionale `coverUrl`-Feld der ABW-API; sonst wird eine Platzhaltergrafik angezeigt. Visueller Handytest steht aus.
+## What the app does
 
-- Version 2.0 (Bridge 2) gehört zum neuen Player in «Hören» (ABW 0.9). Der native Dienst übernimmt Schlaf-Timer (Minuten, Kapitelende, klug, Ausblenden, Hinweiston, Schütteln, +5 min in der Medienmeldung, Nacht-Automatik), Zurückspulen nach einer Pause, Tempo je Buch und nach dem Buchende das nächste Buch. Fertig gehörte Bücher merkt sich die App, bis die Weboberfläche nach einer Bewertung gefragt hat. Ältere APKs melden keine Bridge 2; die Weboberfläche spielt dann über den Browser und bittet um ein Update. Einstellungen kommen aus der Weboberfläche (`settings`) und liegen in `SharedPreferences` «player».
+- **Server address on first start.** HTTPS, or plain HTTP only for private network addresses (10/8, 172.16/12, 192.168/16).
+  Certificate errors are never ignored. Sign-in happens on your ABW server; the APK contains no credentials, and the app never
+  receives an Audiobookshelf token (the server plays on behalf of the signed-in user's own Audiobookshelf account).
+- **Playback** in a Media3 service (`PlaybackService`): continues with the screen locked, lock-screen and headset controls,
+  speed per book, rewind after a pause, sleep timer (minutes, end of chapter, smart, fade-out, warning tone, shake to extend,
+  +5 min in the notification, automatic at night), and the next book after the end. The web interface talks to it through a
+  JavaScript bridge (`window.ABWAndroid`, versioned; older apps fall back to playback in the WebView).
+- **Offline** (`OfflineStore`, `OfflineRules`): network (Wi-Fi only or also mobile data) and storage limit (3–10 GB) are asked
+  once. The app asks the server for a plan (current book, then the next 3 volumes of the series, at the end of a series the first
+  volume of the next one) and downloads the files with Android's DownloadManager. A book becomes "current" after 10 minutes of
+  listening; follow-up volumes are added once a fifth of the current book is heard. Clean-up: finished books right away, other
+  books 4 weeks after they were last played, and when the limit is full the one not played for longest – never the current
+  book, planned volumes, books played in the last week or pinned books. Downloaded books play from the files, also when the
+  network drops mid-stream; listening time is sent to Audiobookshelf as a local session, and waits on the device without network.
+- **Notifications** (`Notifier`, `NotifyJob`): WebView can't do Web Push, so the app registers its own device key with the
+  server (only its hash is stored) and fetches a per-device inbox about every 15 minutes with JobScheduler. No Google services needed.
+- **Read-along** (`Whisper`, `ReadAlong`, `Aligner`, `BookText`): [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.5,
+  arm64 with ARMv8.2 (most phones from about 2018). While the view is open, the app transcribes the audio in 30-second pieces
+  ahead of the playback position, finds the spoken words in the EPUB text from the server (word triples, then word by word) and
+  stores the alignment per book. Models tiny / base / small (about 32 / 60 / 190 MB) are downloaded once from Hugging Face and
+  checked against a fixed SHA-256. Nothing leaves the device.
+- **Updates** (`Updater`): looks for GitHub releases tagged `app-v…` in the repository set at build time, downloads the APK and
+  `update.json` (`versionCode`, `versionName`, `sha256`), checks checksum, package name and version, and installs through
+  PackageInstaller. Checked on demand under *Settings → App* and automatically at most every 6 hours. Android asks once whether
+  the app may install updates.
 
-- Version 2.2 (Bridge 4) bringt Offline-Hören. Ein Assistent in der Weboberfläche fragt beim ersten Start nach dem Netz für Downloads (nur WLAN oder auch mobil, nichts vorgewählt) und dem Speicherrahmen (3–10 GB, Standard 5). Die App holt beim Server einen Plan (`/api/player/offline/plan`: aktuelles Buch, die nächsten 3 Bände der Serie, am Serienende der erste Band der nächsten Serie) und lädt die Dateien über den Android-DownloadManager (`/api/player/book/<id>/file/<n>`, mit Byte-Bereichen) in den App-Ordner `books/<id>`. Löschregeln in `OfflineRules`: fertig gehört sofort, nach einem Buchende auch Bücher ausserhalb der aktuellen und nächsten Serie, sonst 4 Wochen nach dem letzten Hören; ist der Rahmen voll, das am längsten nicht gehörte Buch. Angeheftete Bücher («Offline behalten») und das aktuelle und nächste Buch löscht die App nie selbst. Geladene Bücher spielen aus den Dateien; die Position geht als lokale Hörsitzung an Audiobookshelf (`/api/player/book/<id>/offline`), ohne Netz wartet sie im Gerät. Der Service Worker (`frontend/public/sw.js`) hält Oberfläche, Cover und die Daten von «Hören» vor, damit die App auch ohne Netz startet (nur über HTTPS, weil der Browser Service Worker sonst nicht zulässt).
-
-## App-Updates wie bei Kisamo
-
-Die App prüft beim Start `https://<dein-server>/app/latest.json` bzw. für lokale HTTP-Instanzen den entsprechenden HTTP-Pfad. Antwortformat siehe `latest.example.json`. Nur wenn `versionCode` größer als der installierte Code ist, erscheint ein Hinweis mit Download-Knopf. `apk` muss der Pfad **auf demselben Server** zu einer `.apk` sein. Android verlangt beim Installieren der neuen APK eine Bestätigung. Bis `/app/latest.json` und das APK veröffentlicht sind, findet keine native Update-Prüfung statt; die Weboberfläche funktioniert trotzdem. APK-Dateien niemals automatisch oder ohne Nutzerinteraktion installieren.
-
-Der bestehende FastAPI-Static-Fallback in `backend/abw/api.py` liefert Dateien aus `frontend/dist/`. Für die spätere Veröffentlichung muss die signierte APK z. B. unter `frontend/dist/app/AudioBook-Wizarrd-1.0.apk` liegen und `frontend/dist/app/latest.json` auf **diese tatsächlich verfügbare Datei** zeigen. **Nichts hiervon wurde auf dem laufenden Server veröffentlicht.** Nicht vor einem abgestimmten Deploy auf Produktion kopieren. Bei jeder nativen Änderung `versionCode` erhöhen und exakt denselben Release-Schlüssel verwenden; Webänderungen erfordern kein neues Android-Paket.
+Permissions: internet, foreground service for media playback, notifications, start after boot (to reschedule the notification
+job), and installing packages (for self-updates).
 
 ## Build
 
-Erfordert JDK 17, Android SDK 35 und Gradle 8.10.2 (Android Gradle Plugin 8.7.3). Im Ordner `android/` `gradle assembleRelease` ausführen, dann die unsignierte APK aus `app/build/outputs/apk/release/` mit `zipalign` ausrichten und per `apksigner` mit einem eigenen PKCS12-Release-Schlüssel signieren. Der Schlüssel und das Passwort gehören **nicht ins Git-Repository**. Vor der Installation ein externes, privates Backup beider Dateien anlegen: Ohne sie ist ein Update einer bereits installierten APK unter derselben App-Kennung nicht möglich. Signatur mit `apksigner verify --verbose --print-certs` kontrollieren.
+Requirements: JDK 17, Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, Gradle 8.10.2 (Android Gradle Plugin 8.7.3).
 
-Die APK wurde lokal gebaut und signiert; eine Installation oder ein Test auf einem echten Android-Gerät war in dieser Umgebung nicht möglich.
+Optional settings in `android/local.properties` (not in git):
+
+```properties
+abw.updateRepo=owner/repo          # GitHub repository with app-v… releases; without it the app does not look for updates
+abw.applicationId=…                # own application id, only if you need one
+```
+
+```sh
+cd android
+gradle assembleRelease testReleaseUnitTest
+zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+apksigner sign --ks your-key.p12 --ks-type PKCS12 --out AudioBook-Wizarrd.apk aligned.apk
+apksigner verify --print-certs AudioBook-Wizarrd.apk
+```
+
+Keep the signing key and its password outside the repository and back them up: without the same key, an installed app can't be
+updated. For your own update channel, create a release with the tag `app-vX.Y`, the APK and an `update.json` like
+`{"versionCode": 17, "versionName": "2.11", "sha256": "<sha256 of the APK>"}`, and raise `versionCode` for every release.

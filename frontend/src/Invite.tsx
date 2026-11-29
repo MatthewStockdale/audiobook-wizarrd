@@ -7,6 +7,9 @@ import { t } from './i18n'
 interface Invite { code: string; name: string; expires: string; abw: string; abs: string }
 interface Row { code: string; name: string; created: string; expires: string; opened: string | null; expired: boolean }
 
+/** Releases der Android-App (Tags «app-v…»), die App aktualisiert sich danach selbst */
+const APP_RELEASES = 'https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=app-v&expanded=true'
+
 const link = (code: string) => `${window.location.origin}/einladung/${code}`
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
@@ -47,20 +50,26 @@ export function InvitePage({ code }: { code: string }) {
           <p className="mb-6 text-muted">{t('Du bist zu unserer Hörbuch-Sammlung eingeladen. In drei Schritten kannst du hören und dir Bücher wünschen.')}</p>
           <ol className="space-y-4">
             <Step n={1} title={t('App installieren')}>
-              <p>{t('Gehört wird mit der App Absorb. Sie ist kostenlos und verbindet sich mit unserem Audiobookshelf-Server.')}</p>
-              <p className="flex flex-wrap gap-3">
-                <a className="font-semibold text-accent hover:underline" href="https://apps.apple.com/app/id6760673498">{t('iPhone (App Store)')}</a>
-                <a className="font-semibold text-accent hover:underline" href="https://github.com/pounat/absorb/releases/latest">{t('Android (Download bei GitHub)')}</a>
-              </p>
+              <p>{t('Gehört wird in der App AudioBook Wizarrd: Sie weiss, welcher Band als Nächstes kommt, fragt nach dem Buchende nach deiner Bewertung und lädt Bücher für unterwegs aufs Handy.')}</p>
+              <p><a className="font-semibold text-accent hover:underline" href={APP_RELEASES}>{t('Android: App herunterladen (GitHub)')}</a></p>
+              <p>{t('Beim ersten Öffnen fragt Android, ob die Installation erlaubt ist. Danach aktualisiert sich die App selbst.')}</p>
+              <p>{t('iPhone: Es gibt keine eigene App. Öffne die Adresse aus Schritt 2 in Safari und wähle «Zum Home-Bildschirm», dann spielt der Player wie eine App.')}</p>
             </Step>
-            <Step n={2} title={t('In der App anmelden')}>
-              <p>{t('Trage in der App diese Server-Adresse ein und melde dich mit dem Benutzernamen und Passwort an, die du von uns bekommen hast:')}</p>
-              {inv.abs ? <Qr code={code} what="abs" url={inv.abs} /> : <p>{t('Die Adresse bekommst du von uns.')}</p>}
-            </Step>
-            <Step n={3} title={t('Bücher wünschen')}>
-              <p>{t('Im AudioBook Wizarrd siehst du alle Serien, was neu erscheint, und kannst dir Bücher wünschen. Die Anmeldung ist dieselbe wie in der App.')}</p>
+            <Step n={2} title={t('Anmelden')}>
+              <p>{t('Gib in der App diese Adresse ein und melde dich mit dem Benutzernamen und Passwort an, die du von uns bekommen hast:')}</p>
               {inv.abw ? <Qr code={code} what="abw" url={inv.abw} /> : <p><a className="font-semibold text-accent hover:underline" href="/">{t('Zum AudioBook Wizarrd')}</a></p>}
-              <p>{t('Tipp: Öffne ihn im Browser deines Handys und wähle «Zum Startbildschirm hinzufügen», dann ist er wie eine App da.')}</p>
+            </Step>
+            <Step n={3} title={t('Hören und Bücher wünschen')}>
+              <p>{t('Unter «Hören» geht es weiter, wo du aufgehört hast. In der Bibliothek siehst du alle Serien und was neu erscheint, und unter «Entdecken» wünschst du dir neue Bücher.')}</p>
+              {inv.abs && (
+                <details className="rounded-xl bg-surface-2 p-3">
+                  <summary className="cursor-pointer font-semibold text-text">{t('Lieber eine andere Hörbuch-App?')}</summary>
+                  <div className="mt-3 space-y-3">
+                    <p>{t('Jede Audiobookshelf-App geht auch, zum Beispiel Absorb für Android und iPhone. Der Hörstand ist überall derselbe. Server-Adresse und Anmeldung dafür:')}</p>
+                    <Qr code={code} what="abs" url={inv.abs} />
+                  </div>
+                </details>
+              )}
             </Step>
           </ol>
           <p className="mt-6 text-xs text-faint">{t('Dieser Link gilt bis {{v0}}.', { v0: fmtDate(inv.expires) })}</p>
@@ -87,7 +96,7 @@ export function InvitesPanel() {
   return (
     <div className="rounded-xl border border-line bg-surface p-4">
       <p className="mb-3 text-sm text-muted">
-        {t('Eine Einladung ist eine Seite mit drei Schritten (App, Anmelden, Wünsche) und QR-Codes. Sie legt kein Konto an: Das Konto legst du in Audiobookshelf an und übernimmst es oben. Gültig 30 Tage.')}
+        {t('Eine Einladung ist eine Seite mit drei Schritten (App, Anmelden, Hören und Wünsche) und QR-Codes. Sie legt kein Konto an: Das Konto legst du in Audiobookshelf an und übernimmst es oben. Gültig 30 Tage.')}
         {!data.abw && <> {t('Tipp: Unter Verbindungen die öffentliche Adresse von ABW eintragen, sonst fehlt der QR-Code dafür.')}</>}
       </p>
       <form className="flex max-w-md gap-2" onSubmit={e => { e.preventDefault(); if (name.trim()) add() }}>

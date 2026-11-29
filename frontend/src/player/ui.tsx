@@ -430,7 +430,7 @@ function ShareSheet({ st, onClose }: { st: PlayerState; onClose: () => void }) {
   }
   return (
     <Sheet title={t('Stelle teilen')} onClose={onClose}>
-      <p className="text-sm text-muted">{t('Andere ABW-Benutzer hören den Ausschnitt in einem Fenster. Beim Empfänger zählt nichts davon, weder Fortschritt noch Statistik. Der Link gilt 30 Tage.')}</p>
+      <p className="text-sm text-muted">{t('Andere ABW-Benutzer öffnen den Ausschnitt auf einer eigenen Seite. Beim Empfänger zählt nichts davon, weder Fortschritt noch Statistik. Der Link gilt 30 Tage.')}</p>
       <div className="mt-4 flex gap-2">
         <button type="button" onClick={() => { setEnding(true); setLink(null) }} className={pill(ending)}>{t('Bis hier')}</button>
         <button type="button" onClick={() => { setEnding(false); setLink(null) }} className={pill(!ending)}>{t('Ab hier')}</button>

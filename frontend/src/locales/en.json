@@ -124,7 +124,7 @@
  "Am Kapitelende": "At end of chapter",
  "Am meisten gehört": "Most listened",
  "Am schnellsten: «{{v0}}» in {{v1}}.": "Fastest: “{{v0}}” in {{v1}}.",
- "Andere ABW-Benutzer hören den Ausschnitt in einem Fenster. Beim Empfänger zählt nichts davon, weder Fortschritt noch Statistik. Der Link gilt 30 Tage.": "Other ABW users hear the clip in a popup. Nothing counts for the recipient, neither progress nor statistics. The link is valid for 30 days.",
+ "Andere ABW-Benutzer öffnen den Ausschnitt auf einer eigenen Seite. Beim Empfänger zählt nichts davon, weder Fortschritt noch Statistik. Der Link gilt 30 Tage.": "Other ABW users open the clip on its own page. Nothing counts for the recipient, neither progress nor statistics. The link is valid for 30 days.",
  "Andere Aufnahme": "Other recording",
  "Andere:": "Others:",
  "Anderen Autor wählen": "Choose another author",
@@ -1547,5 +1547,15 @@
  "{{v0}} bis {{v1}}": "{{v0}} to {{v1}}",
  "Zurück zum Anfang der Sitzung": "Back to the start of the session",
  "Nein, weiter bei {{v0}}": "No, continue at {{v0}}",
- "Von vorne": "From the start"
+ "Von vorne": "From the start",
+ "Gehört wird in der App AudioBook Wizarrd: Sie weiss, welcher Band als Nächstes kommt, fragt nach dem Buchende nach deiner Bewertung und lädt Bücher für unterwegs aufs Handy.": "You listen in the AudioBook Wizarrd app: it knows which volume comes next, asks for your rating when you finish a book, and downloads books to your phone for listening on the go.",
+ "Android: App herunterladen (GitHub)": "Android: download the app (GitHub)",
+ "Beim ersten Öffnen fragt Android, ob die Installation erlaubt ist. Danach aktualisiert sich die App selbst.": "Android asks once whether the installation is allowed. After that, the app updates itself.",
+ "iPhone: Es gibt keine eigene App. Öffne die Adresse aus Schritt 2 in Safari und wähle «Zum Home-Bildschirm», dann spielt der Player wie eine App.": "iPhone: there is no separate app. Open the address from step 2 in Safari and choose 'Add to Home Screen', then the player works like an app.",
+ "Gib in der App diese Adresse ein und melde dich mit dem Benutzernamen und Passwort an, die du von uns bekommen hast:": "Enter this address in the app and sign in with the username and password we gave you:",
+ "Hören und Bücher wünschen": "Listen and request books",
+ "Unter «Hören» geht es weiter, wo du aufgehört hast. In der Bibliothek siehst du alle Serien und was neu erscheint, und unter «Entdecken» wünschst du dir neue Bücher.": "'Listen' continues where you left off. The library shows every series and what is coming out, and under 'Discover' you can request new books.",
+ "Lieber eine andere Hörbuch-App?": "Prefer another audiobook app?",
+ "Jede Audiobookshelf-App geht auch, zum Beispiel Absorb für Android und iPhone. Der Hörstand ist überall derselbe. Server-Adresse und Anmeldung dafür:": "Any Audiobookshelf app works too, for example Absorb for Android and iPhone. Your progress is the same everywhere. Server address and sign-in for it:",
+ "Eine Einladung ist eine Seite mit drei Schritten (App, Anmelden, Hören und Wünsche) und QR-Codes. Sie legt kein Konto an: Das Konto legst du in Audiobookshelf an und übernimmst es oben. Gültig 30 Tage.": "An invitation is a page with three steps (app, sign in, listen and request) and QR codes. It doesn’t create an account: create the account in Audiobookshelf and import it above. Valid for 30 days."
 }

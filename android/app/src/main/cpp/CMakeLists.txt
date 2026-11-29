@@ -2,6 +2,9 @@
 cmake_minimum_required(VERSION 3.22)
 project(abwwhisper C CXX)
 
+# Keine Pfade des Build-Rechners in der Bibliothek (__FILE__ in Assertions von ggml/whisper)
+add_compile_options("-ffile-prefix-map=${CMAKE_BINARY_DIR}=." "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.")
+
 include(FetchContent)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
