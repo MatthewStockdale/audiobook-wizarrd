@@ -4,7 +4,7 @@ A small native app around the ABW web interface. The interface itself is loaded 
 features arrive with a server update, without a new APK. The native part does what a browser tab can't: playback in the
 background, offline downloads, notifications, read-along and self-updates.
 
-Download the signed APK from the [releases](https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=app-v&expanded=true)
+Download the signed APK from the [releases](https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=Android-App&expanded=true)
 (tags `app-v…`). Signing certificate SHA-256:
 `4c7589b7db6fb76ef68991820dd683d2b15eb58f68dfacfee52367905e3a7d01`.
 

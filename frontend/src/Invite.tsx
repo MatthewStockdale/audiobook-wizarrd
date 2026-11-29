@@ -8,7 +8,7 @@ interface Invite { code: string; name: string; expires: string; abw: string; abs
 interface Row { code: string; name: string; created: string; expires: string; opened: string | null; expired: boolean }
 
 /** Releases der Android-App (Tags «app-v…»), die App aktualisiert sich danach selbst */
-const APP_RELEASES = 'https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=app-v&expanded=true'
+const APP_RELEASES = 'https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=Android-App&expanded=true'
 
 const link = (code: string) => `${window.location.origin}/einladung/${code}`
 
