@@ -90,7 +90,8 @@ def source(name: str) -> str:
     f = FIELDS[name]
     if name in _stored:
         return "db"
-    if (f.kind == "secret" and _env(f)) or os.environ.get(f.env) is not None:
+    # Leere Variablen setzt Compose für jedes nicht ausgefüllte Feld: sie zählen nicht als «aus .env»
+    if (f.kind == "secret" and _env(f)) or os.environ.get(f.env):
         return "env"
     return "default"
 

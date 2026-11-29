@@ -8,7 +8,7 @@ listening app on top.
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.10.15-8b74ff)
+![Version](https://img.shields.io/badge/version-0.10.16-8b74ff)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
@@ -296,6 +296,7 @@ git clone https://github.com/moritzfrey95-beep/audiobook-wizarrd.git
 cd audiobook-wizarrd
 cp .env.example .env
 nano .env                      # at least MUSIC_ROOT_HOST and the folder names
+mkdir -p data                  # owned by you (ABW_UID, default 1000), not by Docker
 docker compose up -d --build
 ```
 
@@ -598,6 +599,7 @@ Titel und Bandnummer in der gesprochenen Ansage, Sprecher) und legt ihn erst dan
 ```sh
 git clone https://github.com/moritzfrey95-beep/audiobook-wizarrd.git
 cd audiobook-wizarrd && cp .env.example .env   # Ordner eintragen
+mkdir -p data                                   # gehört dir (ABW_UID, Standard 1000), nicht Docker
 docker compose up -d --build
 ```
 

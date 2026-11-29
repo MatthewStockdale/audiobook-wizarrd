@@ -23,6 +23,11 @@ PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcom
 
 @app.on_event("startup")
 def startup() -> None:
+    # Ein von Docker angelegter Datenordner gehört root: ohne klare Meldung scheitert nur SQLite mit «unable to open database file»
+    if config.DATA_DIR.is_dir() and not os.access(config.DATA_DIR, os.W_OK):
+        raise RuntimeError(f"ABW cannot write to {config.DATA_DIR.resolve()} (running as uid {os.getuid()}). "
+                           "Create the data folder before the first start and give it to ABW_UID:ABW_GID, e.g. "
+                           "'mkdir -p data && sudo chown 1000:1000 data'.")
     db.init()
     config.reload(db.conn())  # in der Oberfläche gespeicherte Einstellungen
     if db.setting("setup_done") != "1" and setup_complete():
