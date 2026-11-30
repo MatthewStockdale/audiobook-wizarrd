@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.svg" alt="AudioBook Wizarrd logo" width="128">
+<img src="docs/logo.svg?v=0.10.22" alt="AudioBook Wizarrd logo" width="128">
 
 # AudioBook Wizarrd
 
@@ -17,9 +17,9 @@ listening app on top.
 
 [Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Android app](#-android-app) · [Configuration](#%EF%B8%8F-configuration) · [How it works](#-how-it-works) · [FAQ](#-faq) · [Deutsch](#-deutsch)
 
-<img src="docs/screenshots/series.png" alt="Series overview" width="900">
+<img src="docs/screenshots/series.png?v=0.10.22" alt="Series overview" width="900">
 
-<img src="docs/screenshots/m-listen.png" alt="Listen" width="200"> <img src="docs/screenshots/m-player.png" alt="Player" width="200"> <img src="docs/screenshots/m-readalong.png" alt="Read along" width="200"> <img src="docs/screenshots/m-slept.png" alt="Fell asleep?" width="200">
+<img src="docs/screenshots/m-listen.png?v=0.10.22" alt="Listen" width="200"> <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> <img src="docs/screenshots/m-readalong.png?v=0.10.22" alt="Read along" width="200"> <img src="docs/screenshots/m-slept.png?v=0.10.22" alt="Fell asleep?" width="200">
 
 </div>
 
@@ -244,53 +244,53 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 
 | Listen | Player | Next | Sleep timer |
 |---|---|---|---|
-| <img src="docs/screenshots/m-listen.png" alt="Listen overview" width="200"> | <img src="docs/screenshots/m-player.png" alt="Player" width="200"> | <img src="docs/screenshots/m-next.png" alt="Next volumes" width="200"> | <img src="docs/screenshots/m-sleep.png" alt="Sleep timer" width="200"> |
+| <img src="docs/screenshots/m-listen.png?v=0.10.22" alt="Listen overview" width="200"> | <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> | <img src="docs/screenshots/m-next.png?v=0.10.22" alt="Next volumes" width="200"> | <img src="docs/screenshots/m-sleep.png?v=0.10.22" alt="Sleep timer" width="200"> |
 | **History of a book** | **"Fell asleep?"** | **Read along** | **More** |
-| <img src="docs/screenshots/m-history.png" alt="Listening sessions of a book" width="200"> | <img src="docs/screenshots/m-slept.png" alt="Fell asleep?" width="200"> | <img src="docs/screenshots/m-readalong.png" alt="Read along" width="200"> | <img src="docs/screenshots/m-more.png" alt="More actions" width="200"> |
+| <img src="docs/screenshots/m-history.png?v=0.10.22" alt="Listening sessions of a book" width="200"> | <img src="docs/screenshots/m-slept.png?v=0.10.22" alt="Fell asleep?" width="200"> | <img src="docs/screenshots/m-readalong.png?v=0.10.22" alt="Read along" width="200"> | <img src="docs/screenshots/m-more.png?v=0.10.22" alt="More actions" width="200"> |
 | **Offline downloads** | **A shared moment** | | |
-| <img src="docs/screenshots/m-downloads.png" alt="Downloads" width="200"> | <img src="docs/screenshots/m-share.png" alt="Shared moment" width="200"> | | |
+| <img src="docs/screenshots/m-downloads.png?v=0.10.22" alt="Downloads" width="200"> | <img src="docs/screenshots/m-share.png?v=0.10.22" alt="Shared moment" width="200"> | | |
 
 ### On the desktop
 
 | Player with chapters, bookmarks and *Next* | Listen |
 |---|---|
-| <img src="docs/screenshots/player.png" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png" alt="Listen overview" width="440"> |
+| <img src="docs/screenshots/player.png?v=0.10.22" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png?v=0.10.22" alt="Listen overview" width="440"> |
 | **Series detail** | **Recommend to other users** |
-| <img src="docs/screenshots/detail.png" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png" alt="Recommend" width="440"> |
+| <img src="docs/screenshots/detail.png?v=0.10.22" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png?v=0.10.22" alt="Recommend" width="440"> |
 | **Who may recommend to whom (admin)** | **Discover: for you** |
-| <img src="docs/screenshots/rec-rules.png" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png" alt="For you" width="440"> |
+| <img src="docs/screenshots/rec-rules.png?v=0.10.22" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png?v=0.10.22" alt="For you" width="440"> |
 | **Discover: top lists** | **Rate what you heard** |
-| <img src="docs/screenshots/toplists.png" alt="Top lists" width="440"> | <img src="docs/screenshots/rate.png" alt="Rate" width="440"> |
+| <img src="docs/screenshots/toplists.png?v=0.10.22" alt="Top lists" width="440"> | <img src="docs/screenshots/rate.png?v=0.10.22" alt="Rate" width="440"> |
 | **Top list per tag** | **Authors, with merge suggestions** |
-| <img src="docs/screenshots/tagtop.png" alt="Top list per tag" width="440"> | <img src="docs/screenshots/authors.png" alt="Authors" width="440"> |
+| <img src="docs/screenshots/tagtop.png?v=0.10.22" alt="Top list per tag" width="440"> | <img src="docs/screenshots/authors.png?v=0.10.22" alt="Authors" width="440"> |
 | **Notifications** | **Choose which notifications you get** |
-| <img src="docs/screenshots/notifications.png" alt="Notifications" width="440"> | <img src="docs/screenshots/notify-settings.png" alt="Notification settings" width="440"> |
+| <img src="docs/screenshots/notifications.png?v=0.10.22" alt="Notifications" width="440"> | <img src="docs/screenshots/notify-settings.png?v=0.10.22" alt="Notification settings" width="440"> |
 | **Release calendar and calendar subscription** | **Listening history** |
-| <img src="docs/screenshots/calendar.png" alt="Calendar" width="440"> | <img src="docs/screenshots/listening.png" alt="Listening history" width="440"> |
+| <img src="docs/screenshots/calendar.png?v=0.10.22" alt="Calendar" width="440"> | <img src="docs/screenshots/listening.png?v=0.10.22" alt="Listening history" width="440"> |
 | **Statistics** | **My ratings** |
-| <img src="docs/screenshots/stats.png" alt="Statistics" width="440"> | <img src="docs/screenshots/myratings.png" alt="My ratings" width="440"> |
+| <img src="docs/screenshots/stats.png?v=0.10.22" alt="Statistics" width="440"> | <img src="docs/screenshots/myratings.png?v=0.10.22" alt="My ratings" width="440"> |
 | **Year in review** | **Review: what needs your decision** |
-| <img src="docs/screenshots/wrapped.png" alt="Year in review" width="440"> | <img src="docs/screenshots/review.png" alt="Review" width="440"> |
+| <img src="docs/screenshots/wrapped.png?v=0.10.22" alt="Year in review" width="440"> | <img src="docs/screenshots/review.png?v=0.10.22" alt="Review" width="440"> |
 | **Automation tiles** | **Quality upgrade: books with weak audio** |
-| <img src="docs/screenshots/tasks.png" alt="Automation tiles" width="440"> | <img src="docs/screenshots/upgrade.png" alt="Quality upgrade" width="440"> |
+| <img src="docs/screenshots/tasks.png?v=0.10.22" alt="Automation tiles" width="440"> | <img src="docs/screenshots/upgrade.png?v=0.10.22" alt="Quality upgrade" width="440"> |
 | **Manual import of folders ABW did not download** | **Connections (admin)** |
-| <img src="docs/screenshots/manual-import.png" alt="Manual import" width="440"> | <img src="docs/screenshots/connections.png" alt="Connections" width="440"> |
+| <img src="docs/screenshots/manual-import.png?v=0.10.22" alt="Manual import" width="440"> | <img src="docs/screenshots/connections.png?v=0.10.22" alt="Connections" width="440"> |
 | **Admin overview: what needs you** | **Setup wizard** |
-| <img src="docs/screenshots/admin.png" alt="Admin overview" width="440"> | <img src="docs/screenshots/wizard.png" alt="Setup wizard" width="440"> |
+| <img src="docs/screenshots/admin.png?v=0.10.22" alt="Admin overview" width="440"> | <img src="docs/screenshots/wizard.png?v=0.10.22" alt="Setup wizard" width="440"> |
 
 ### More on the phone
 
 | Library | Series detail | For you | Rate |
 |---|---|---|---|
-| <img src="docs/screenshots/m-series.png" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png" alt="Rate on the phone" width="200"> |
+| <img src="docs/screenshots/m-series.png?v=0.10.22" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png?v=0.10.22" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png?v=0.10.22" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png?v=0.10.22" alt="Rate on the phone" width="200"> |
 | **Notifications** | **Listening history** | **Statistics** | **Year in review** |
-| <img src="docs/screenshots/m-notifications.png" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png" alt="Year in review on the phone" width="200"> |
+| <img src="docs/screenshots/m-notifications.png?v=0.10.22" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png?v=0.10.22" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png?v=0.10.22" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png?v=0.10.22" alt="Year in review on the phone" width="200"> |
 | **Invitation for new members** | **App guide with one-tap sign-in** | **Settings** | **Automation tiles (admin)** |
-| <img src="docs/screenshots/m-invite.png" alt="Invitation page on the phone" width="200"> | <img src="docs/screenshots/m-app-guide.png" alt="App guide on the phone" width="200"> | <img src="docs/screenshots/m-settings.png" alt="Settings on the phone" width="200"> | <img src="docs/screenshots/m-tasks.png" alt="Automation tiles on the phone" width="200"> |
+| <img src="docs/screenshots/m-invite.png?v=0.10.22" alt="Invitation page on the phone" width="200"> | <img src="docs/screenshots/m-app-guide.png?v=0.10.22" alt="App guide on the phone" width="200"> | <img src="docs/screenshots/m-settings.png?v=0.10.22" alt="Settings on the phone" width="200"> | <img src="docs/screenshots/m-tasks.png?v=0.10.22" alt="Automation tiles on the phone" width="200"> |
 
 ### Dark design
 
-<p align="center"><img src="docs/screenshots/dark-detail.png" alt="Series detail in the dark design" width="880"></p>
+<p align="center"><img src="docs/screenshots/dark-detail.png?v=0.10.22" alt="Series detail in the dark design" width="880"></p>
 
 ---
 
