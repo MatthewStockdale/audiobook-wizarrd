@@ -10,7 +10,7 @@ listening app on top.
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.10.22-d23a63)
+![Version](https://img.shields.io/badge/version-0.10.23-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
@@ -296,8 +296,55 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 
 ## 🚀 Quick start
 
-**You need:** Docker with Compose, a running Audiobookshelf with at least one *book* library, and an API key from
-Audiobookshelf (*Settings → API Keys*). Prowlarr, SABnzbd and qBittorrent are optional.
+**You need:** Docker and a running Audiobookshelf with at least one *book* library, plus an API key from Audiobookshelf
+(*Settings → API Keys*). Prowlarr and download clients are optional: without them ABW still shows missing and announced
+volumes, new books from your authors, the release calendar and notifications.
+
+### Option 1: prebuilt image (easiest)
+
+```sh
+docker run -d --name audiobook-wizarrd --restart unless-stopped \
+  -p 8790:8790 -e PUID=1000 -e PGID=1000 -e TZ=Europe/Berlin \
+  -v "$PWD/abw-data:/data" \
+  ghcr.io/moritzfrey95-beep/audiobook-wizarrd:latest
+```
+
+Or with Compose:
+
+```yaml
+services:
+  abw:
+    image: ghcr.io/moritzfrey95-beep/audiobook-wizarrd:latest  # :latest-whisper adds the spoken-intro check
+    container_name: audiobook-wizarrd
+    restart: unless-stopped
+    ports: ["8790:8790"]
+    environment:
+      PUID: 1000          # user that owns your library and download folders
+      PGID: 1000
+      TZ: Europe/Berlin
+    volumes:
+      - ./data:/data
+      # Only needed when ABW should file books into your library:
+      # - /path/to/media:/library-root
+```
+
+That is enough to try it. Your library folders are only needed for importing; mount them later and enter them in the
+wizard or under *Settings → Connections* as ABW sees them (e.g. `/library-root/audiobooks-en`).
+
+### Unraid
+
+There is a template in [`unraid/`](unraid/audiobook-wizarrd.xml). In the Unraid terminal:
+
+```sh
+wget -O /boot/config/plugins/dockerMan/templates-user/my-AudioBook-Wizarrd.xml \
+  https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/unraid/audiobook-wizarrd.xml
+```
+
+Then *Docker → Add Container*, pick **AudioBook-Wizarrd** under *Template* and click *Apply*. App data goes to
+`/mnt/user/appdata/audiobook-wizarrd`, ABW runs as `nobody:users` (99:100) like your other containers. The library share is
+optional and only needed for importing.
+
+### Option 2: build from source
 
 ```sh
 git clone https://github.com/moritzfrey95-beep/audiobook-wizarrd.git
@@ -308,6 +355,8 @@ mkdir -p data                  # owned by you (ABW_UID, default 1000), not by Do
 docker compose up -d --build
 ```
 
+### Setup wizard
+
 Open **`http://<your-server>:8790`** and follow the setup wizard:
 
 1. **Account** – create an admin (or skip: then ABW is only reachable from your home network)
@@ -317,16 +366,17 @@ Open **`http://<your-server>:8790`** and follow the setup wizard:
 5. **SABnzbd / qBittorrent** – download clients and their finished-download folders
 6. **Notifications** and **extras** – all optional
 
-After the wizard ABW reads your library and asks Audible about every series. The first run takes a few minutes for a large
-library. **All automation stays off** until you enable it under *Admin → Automation*.
+Every step after Audiobookshelf can be skipped. After the wizard ABW reads your library and asks Audible about every series.
+The first run takes a few minutes for a large library. **All automation stays off** until you enable it under
+*Admin → Automation*.
 
-> 💡 **Folders are always entered as ABW sees them inside the container.** Mount your library and download folders in
-> `.env` / `compose.yaml` first; the wizard checks that each folder exists and is writable.
+> 💡 **Folders are always entered as ABW sees them inside the container.** Mount your library and download folders first;
+> the wizard checks that each folder exists and is writable.
 
 ### Speech recognition (optional)
 
 The intro check uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and makes the image considerably larger, so it is
-off by default. Set `ABW_WHISPER=1` in `.env` and rebuild. Without it, the check simply skips the spoken intro.
+off by default. Use the image tag `:latest-whisper`, or set `ABW_WHISPER=1` in `.env` and rebuild. Without it, the check simply skips the spoken intro.
 
 ---
 
@@ -369,7 +419,7 @@ There are two layers:
 | `WHISPER_MODELS_HOST` | `/models/whisper` | Optional cache for the speech model |
 | `ABW_PLUGINS_HOST` | `/plugins` | Optional extensions |
 
-ABW runs as `ABW_UID:ABW_GID` (default `1000:1000`) – make sure that user may read the download folders and write to the library.
+ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (prebuilt image, e.g. `99:100` on Unraid) – make sure that user may read the download folders and write to the library. With `PUID`, ABW takes ownership of `/data` on start; other folders are never changed.
 
 ### Services
 
@@ -610,18 +660,22 @@ Titel und Bandnummer in der gesprochenen Ansage, Sprecher) und legt ihn erst dan
   Trefferwahl), Kennzahlen für Prometheus und Home Assistant, Einladungsseite mit QR-Codes, Oberfläche auf Deutsch und Englisch,
   hell und dunkel, als PWA oder Android-App, Erweiterungen für eigene Quellen. Die Automatik ist nach der Einrichtung aus.
 
-**Schnellstart**
+**Schnellstart** mit dem fertigen Image:
 
 ```sh
-git clone https://github.com/moritzfrey95-beep/audiobook-wizarrd.git
-cd audiobook-wizarrd && cp .env.example .env   # Ordner eintragen
-mkdir -p data                                   # gehört dir (ABW_UID, Standard 1000), nicht Docker
-docker compose up -d --build
+docker run -d --name audiobook-wizarrd --restart unless-stopped \
+  -p 8790:8790 -e PUID=1000 -e PGID=1000 -e TZ=Europe/Berlin \
+  -v "$PWD/abw-data:/data" \
+  ghcr.io/moritzfrey95-beep/audiobook-wizarrd:latest
 ```
+
+Zum Ausprobieren reicht das. Die Bibliotheksordner braucht ABW erst für die Ablage (`-v /pfad/zu/medien:/library-root`).
+Für **Unraid** gibt es eine Vorlage in [`unraid/`](unraid/audiobook-wizarrd.xml), Anleitung oben unter *Quick start → Unraid*.
+Selbst bauen geht weiterhin mit `git clone`, `.env` aus `.env.example` und `docker compose up -d --build`.
 
 Dann `http://<server>:8790` öffnen. Der Setup-Wizard fragt nach Audiobookshelf (Pflicht), alles andere ist optional.
 Nach der Einrichtung ist die **Automatik aus**, bis du sie unter *Verwaltung → Automatik* einschaltest.
-Ordner gibst du so an, wie ABW sie im Container sieht. Spracherkennung (Whisper) gibt es mit `ABW_WHISPER=1`.
+Ordner gibst du so an, wie ABW sie im Container sieht. Spracherkennung (Whisper) gibt es mit dem Image `:latest-whisper` oder `ABW_WHISPER=1`.
 Die Android-App liegt unter [Releases](../../releases) (`app-v…`) und aktualisiert sich danach selbst.
 
 ABW stellt keine Inhalte bereit und spricht nur mit Diensten, die du selbst betreibst. Lade nur Hörbücher, die du laden darfst.
