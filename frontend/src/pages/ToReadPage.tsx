@@ -17,7 +17,7 @@ interface Entry {
   cover: string | null; lang: string; variant: string | null; left: number; stats: Stats; last: string; pinned?: boolean; eta?: string | null; book: TBook
   from?: string[]; why?: string[]
 }
-export interface Overview { next: Entry[]; waiting: Entry[]; hours: number; pace_h: number | null; abs_url: string; recommended: Entry[]; suggested: Entry[] }
+export interface Overview { next: Entry[]; waiting: Entry[]; hours: number; pace_h: number | null; abs_url: string; recommended: Entry[]; suggested: Entry[]; resume?: Entry | null }
 export interface Heard {
   id: number; title: string; sequence: string | null; author: string | null; lang: string; series: string | null; series_id: number | null
   finished_at: string; key: string; cover: string | null; sent_to: string[]; count: number

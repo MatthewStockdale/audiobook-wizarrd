@@ -67,3 +67,8 @@ def test_endpunkt(tmp_path, monkeypatch):
     assert json.loads(raw.content) == data and len(gzip.compress(raw.content)) < len(raw.content)
     assert client.get(f"/api/player/book/{without}/ebook-text").status_code == 404
     assert client.get("/api/player/book/999999/ebook-text").status_code == 404
+
+
+def test_mitlesen_auch_fuer_benutzer():
+    from abw import api
+    assert api.USER_READ.match("/api/player/book/5/ebook-text")

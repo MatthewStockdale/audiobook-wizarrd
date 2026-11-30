@@ -84,6 +84,24 @@ def test_letzter_band_gehoert_keine_automatik():
     assert toread.on_finished(c, 1, {ids[2]}) == 0
 
 
+def test_ausgelassener_band_bleibt_auf_der_liste():
+    c, eid, ids, single = _setup()
+    c.execute("UPDATE book SET owned=1, abs_item_id='item4' WHERE id=?", (ids[3],))
+    toread.add(1, "edition", eid)
+    # Band 1 und 4 gehört, 2 angefangen, 3 offen: nach Band 4 kommt nichts, die Serie bleibt mit dem angefangenen Band 2
+    c.execute("INSERT INTO user_progress VALUES(1,?,1,1,'2026-11-19T00:00:00+00:00')", (ids[0],))
+    c.execute("INSERT INTO user_progress VALUES(1,?,1,1,'2026-11-20T00:00:00+00:00')", (ids[3],))
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.1,0,'2026-11-21T00:00:00+00:00')", (ids[1],))
+    x = toread.overview(1)["next"][0]
+    assert x["book"]["id"] == ids[1] and x["left"] == 2 and toread.keys(1) == [f"e{eid}"]
+    # Band 2 fertig: Band 3 ist der letzte offene
+    c.execute("UPDATE user_progress SET finished=1, progress=1 WHERE book_id=?", (ids[1],))
+    assert toread.overview(1)["next"][0]["book"]["id"] == ids[2]
+    # Automatisch eingereiht wird eine solche Serie nicht
+    toread.remove(1, "edition", eid, remember=False)
+    assert toread.on_finished(c, 1, {ids[3]}) == 0
+
+
 def test_unbekannt_und_falsche_art():
     _setup()
     client = TestClient(api.app)
@@ -336,3 +354,15 @@ def test_empfehlungsrechte_einstellbar():
         c.execute("DELETE FROM rec_allow")
         c.execute("DELETE FROM session")
         c.execute("DELETE FROM setting WHERE key='rec_mode'")
+
+
+def test_ohne_liste_zuletzt_angefangenes_buch_zum_weiterhoeren():
+    c, eid, ids, single = _setup()
+    assert toread.overview(1)["resume"] is None
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.3,0,'2026-11-20T00:00:00+00:00')", (ids[1],))
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.2,0,'2026-11-21T00:00:00+00:00')", (single,))
+    assert toread.overview(1)["resume"]["book"]["id"] == single
+    # Mit einem Band im Bestand auf der Liste kommt der zuerst
+    toread.add(1, "edition", eid)
+    o = toread.overview(1)
+    assert o["resume"] is None and o["next"]

@@ -79,14 +79,20 @@ def _numbered(e: dict) -> list:
     return [(b, st) for b, st in zip(e["_books"], e["_states"]) if b["seq"] is not None]
 
 
-def next_of(e: dict) -> tuple | None:
-    """Nächster Band: der erste nicht fertig gehörte nach dem letzten fertig gehörten, sonst der erste nicht fertig gehörte.
+def next_of(e: dict, gaps: bool = True) -> tuple | None:
+    """Nächster Band: der erste nicht fertig gehörte nach dem letzten fertig gehörten. Gibt es danach keinen mehr,
+    mit `gaps` ein ausgelassener davor (ein angefangener zuerst), etwa Band 2, wenn 1, 4 und 5 gehört sind.
     Liefert (Buch, Zustand, Anzahl offener Bände ab hier) oder None."""
     prog = e["_prog"]
     nb = _numbered(e)
+    open_ = [(b, st) for b, st in nb if not prog.get(b["id"], (0, False))[1]]
     done = [b["seq"] for b, _ in nb if prog.get(b["id"], (0, False))[1]]
     last = max(done, default=None)
-    rest = [(b, st) for b, st in nb if not prog.get(b["id"], (0, False))[1] and (last is None or b["seq"] > last)]
+    rest = [(b, st) for b, st in open_ if last is None or b["seq"] > last]
+    if not rest and gaps and open_:
+        started = [x for x in open_ if (prog.get(x[0]["id"], (0, False))[0] or 0) > 0]
+        first = (started or open_)[0][0]["seq"]
+        rest = [x for x in open_ if x[0]["seq"] >= first]
     if not rest:
         return None
     b, st = rest[0]
@@ -209,8 +215,15 @@ def overview(user_id: int) -> dict:
         x["eta"] = (datetime.now(timezone.utc) + timedelta(days=cum / per_day)).date().isoformat() if per_day else None
     listed = {x["key"] for x in entries}
     recs = recommended(user_id, ctx, listed)
+    # Ohne Band im Bestand auf der Liste: das zuletzt angefangene Buch, damit «Hören» etwas zum Weiterhören hat
+    resume = None
+    if not ready:
+        row = c.execute("SELECT up.book_id FROM user_progress up JOIN book b ON b.id=up.book_id WHERE up.user_id=? AND up.finished=0"
+                        " AND up.progress>0 AND b.owned=1 AND b.abs_item_id IS NOT NULL ORDER BY up.updated DESC LIMIT 1",
+                        (user_id,)).fetchone()
+        resume = ctx.entry("book", row["book_id"]) if row else None
     return {"next": ready, "waiting": waiting, "hours": hours, "pace_h": round(per_day / 60, 1) if per_day else None,
-            "abs_url": config.ABS_PUBLIC_URL, "recommended": recs,
+            "abs_url": config.ABS_PUBLIC_URL, "recommended": recs, "resume": resume,
             "suggested": suggestions(user_id, ctx, listed | {x["key"] for x in recs})}
 
 
@@ -488,7 +501,7 @@ def on_finished(c, user_id: int, book_ids) -> int:
     found = {e["id"]: e for s in api.load(user_id).values() for e in s["editions"] if e["id"] in eds}
     n = 0
     for eid, e in found.items():
-        if next_of(e):
+        if next_of(e, gaps=False):  # automatisch nur, wenn nach dem fertigen Band noch einer kommt
             n += add(user_id, "edition", eid, top=True, source="auto")
     return n
 

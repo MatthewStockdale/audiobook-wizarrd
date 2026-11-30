@@ -23,7 +23,9 @@ export default function HoerenPage() {
   const toread = useData<ToRead>('/toread', 60000, true)
   const { data, loading } = toread
   const ready = ((data?.next ?? []) as unknown as Entry[]).filter(x => x.book.state === 'owned' && x.book.abs_item_id)
-  const resume = !st.bookId ? ready[0] : null
+  // Steht nichts im Bestand auf der Liste, liefert der Server das zuletzt angefangene Buch
+  const last = data?.resume as unknown as Entry | null | undefined
+  const resume = !st.bookId ? ready[0] ?? (last?.book.state === 'owned' && last.book.abs_item_id ? last : null) : null
   // Nach dem laufenden oder zuletzt gehörten Band: die weiteren Bände seiner Serie, dann die nächste Serie
   const cur = st.bookId ?? resume?.book.id ?? null
   const after = useData<{ next: Entry[] }>(cur ? `/player/book/${cur}/queue` : null, 60000, true)
