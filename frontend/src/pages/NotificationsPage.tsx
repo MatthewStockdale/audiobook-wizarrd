@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { BellOff, BellRing, CheckCheck, Mic, Search, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { api, useData } from '../api'
 import { Button, Chip, Cover, Empty, ErrorBox, Page } from '../ui'
@@ -161,7 +161,7 @@ const KIND_HINT: Record<string, string> = {
 }
 
 /** Welche Meldungen der Benutzer bekommt, einzeln abschaltbar, und Push einzeln oder als Wochen-Zusammenfassung. */
-function Settings() {
+export function NotificationPrefs() {
   const { data, error, reload } = useData<Prefs>('/notifications/prefs')
   const [state, setState] = useState<Prefs | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -195,7 +195,8 @@ function Settings() {
 }
 
 export default function NotificationsPage() {
-  const [view, setView] = useState<'all' | 'unread' | 'marked' | 'settings'>('all')
+  const navigate = useNavigate()
+  const [view, setView] = useState<'all' | 'unread' | 'marked'>('all')
   const unreadOnly = view === 'unread'
   const [limit, setLimit] = useState(50)
   const { data, error, reload } = useData<Notes>(`/notifications?limit=${limit}&unread=${unreadOnly ? 1 : 0}`, 30000)
@@ -217,10 +218,9 @@ export default function NotificationsPage() {
         <Chip active={view === 'all'} onClick={() => setView('all')}>{t('Alle')}</Chip>
         <Chip active={view === 'unread'} onClick={() => setView('unread')} count={data?.unread}>{t('Ungelesen')}</Chip>
         <Chip active={view === 'marked'} onClick={() => setView('marked')} count={marked ?? undefined}>{t('Markiert')}</Chip>
-        <Chip active={view === 'settings'} onClick={() => setView('settings')}>{t('Einstellungen')}</Chip>
+        <Chip active={false} onClick={() => navigate('/einstellungen/benachrichtigungen')}>{t('Einstellungen')}</Chip>
       </div>
-      {view === 'settings' ? <Settings />
-        : view === 'marked' ? <Marked onChange={reloadFollows} />
+      {view === 'marked' ? <Marked onChange={reloadFollows} />
         : error && !data ? <ErrorBox message={error} onRetry={reload} />
         : !data ? <div className="skeleton h-64 rounded-2xl" />
         : data.items.length === 0 ? (

@@ -886,13 +886,13 @@ def auto_overview() -> dict:
     never = c.execute("SELECT COUNT(*) FROM (" + CANDIDATES + " AND q.book_id IS NULL)", p).fetchone()[0]
     unsure = unsure_books()
     from . import embed, notify
-    return {"auto_search": db.setting("auto_search") == "1", "auto_import": db.setting("auto_import") == "1",
-            "auto_convert": db.setting("auto_convert") == "1", "auto_chapters": db.setting("auto_chapters") == "1",
-            "notify": db.setting("notify") == "1", "notify_configured": notify.any_configured(),
-            "auto_cleanup": db.setting("auto_cleanup") == "1", "auto_ebook": db.setting("auto_ebook") == "1",
-            "auto_ebook_upcoming": db.setting("auto_ebook_upcoming") == "1", "auto_ebook_listening": db.setting("auto_ebook_listening") == "1", "notify_ebook": db.setting("notify_ebook") == "1", "auto_author_series": db.setting("auto_author_series") == "1",
-            "auto_integrity": db.setting("auto_integrity") == "1", "integrity": integrity.stats(),
-            "auto_embed": db.setting("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.setting("auto_upgrade") == "1",
-            "min_free_gb": float(db.setting("min_free_gb") or 0), "space": __import__("abw.space", fromlist=["status"]).status(),
-            "batch": int(db.setting("auto_batch")), "open": total, "due": due, "never": never, "unsure": unsure,
+    return {"auto_search": db.stored("auto_search") == "1", "auto_import": db.stored("auto_import") == "1",
+            "auto_convert": db.stored("auto_convert") == "1", "auto_chapters": db.stored("auto_chapters") == "1",
+            "notify": db.stored("notify") == "1", "notify_configured": notify.any_configured(),
+            "auto_cleanup": db.stored("auto_cleanup") == "1", "auto_ebook": db.stored("auto_ebook") == "1",
+            "auto_ebook_upcoming": db.stored("auto_ebook_upcoming") == "1", "auto_ebook_listening": db.stored("auto_ebook_listening") == "1", "notify_ebook": db.stored("notify_ebook") == "1", "auto_author_series": db.stored("auto_author_series") == "1",
+            "auto_integrity": db.stored("auto_integrity") == "1", "integrity": integrity.stats(),
+            "auto_embed": db.stored("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.stored("auto_upgrade") == "1",
+            "min_free_gb": float(db.stored("min_free_gb") or 0), "space": __import__("abw.space", fromlist=["status"]).status(),
+            "paused": db.stored("auto_paused") == "1", "batch": int(db.stored("auto_batch")), "open": total, "due": due, "never": never, "unsure": unsure,
             "import_enabled": config.IMPORT_ENABLED}

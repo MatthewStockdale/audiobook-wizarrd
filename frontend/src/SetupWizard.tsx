@@ -83,7 +83,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
       {step === 'done' && (
         <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-sm">
           <p className="font-semibold">{t('Fertig eingerichtet.')}</p>
-          <p className="text-muted">{t('ABW liest jetzt den Bestand aus Audiobookshelf und die Serien bei Audible. Das dauert beim ersten Mal einige Minuten. Suche, Download und Ablage bleiben aus, bis du sie unter Werkstatt, Aufgaben einschaltest.')}</p>
+          <p className="text-muted">{t('ABW liest jetzt den Bestand aus Audiobookshelf und die Serien bei Audible. Das dauert beim ersten Mal einige Minuten. Suche, Download und Ablage bleiben aus, bis du sie unter Verwaltung, Automatik einschaltest.')}</p>
           {err && <p role="alert" className="text-bad">{err}</p>}
         </div>
       )}

@@ -300,13 +300,27 @@ def migrate_users(c) -> None:
     c.execute("UPDATE wishlist_item SET source='gr1' WHERE source='goodreads'")
 
 
-DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
+DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
             "setup_done": "0", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read"}
 
 
-def setting(key: str) -> str:
+# Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
+PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
+            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade"}
+
+
+def stored(key: str) -> str:
+    """Gespeicherter Wert, ohne die Pause."""
     r = conn().execute("SELECT value FROM setting WHERE key=?", (key,)).fetchone()
     return r["value"] if r else DEFAULTS[key]
+
+
+def setting(key: str) -> str:
+    """Wert, nach dem sich die Aufgaben richten: in der Pause sind alle Schalter der Automatik aus."""
+    value = stored(key)
+    if value == "1" and key in PAUSABLE and stored("auto_paused") == "1":
+        return "0"
+    return value
 
 
 def set_setting(key: str, value: str) -> None:

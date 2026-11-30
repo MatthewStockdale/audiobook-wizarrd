@@ -8,7 +8,7 @@ listening app on top.
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.10.18-8b74ff)
+![Version](https://img.shields.io/badge/version-0.10.20-8b74ff)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
@@ -48,7 +48,8 @@ Everything runs on your own server. ABW talks only to services you run yourself 
 ## ✨ Features
 
 The app is organised in five tabs – **Library**, **Discover**, **Listen**, **Listening history** and **Statistics** (in the Android
-app: **Downloads**) – plus notifications, and for admins the **Workshop** (the wrench at the top).
+app: **Downloads**) – plus notifications, and for admins the **Admin** area (the wrench at the top): an overview of what needs you, the automation
+tiles, review, tools, users and connections.
 
 ### 🎧 Listen – a player built for series
 
@@ -208,7 +209,10 @@ Audiobookshelf account, so other clients keep working side by side.
   (e.g. zero-filled gaps from unfinished torrents) and searches for a replacement
 - **Requested by** tags in Audiobookshelf show which user asked for a book
 - Optional: **write metadata into the files** – Audiobookshelf embeds title, author, narrator, series, cover and chapters, ABW checks the tags
-- **Tasks:** every background job with its schedule, last run and a *run now* button; every automation has its own switch
+- **Automation tiles:** every job as a tile in the order a book travels (search → arrival & import → library care → e-books →
+  library growth → notifications), with its switch, sub-options as checkboxes, last and next run and a *run now* button. One
+  **Pause everything** button stops all automation and keeps every switch as it was. An **admin overview** shows what needs you
+  (review, failed jobs, damaged books, low disk space), key numbers, services and the latest downloads
 
 ### 🧰 Built for self-hosters
 - **One Docker image**, SQLite, no external database; slim by default, with an optional `-whisper` variant
@@ -221,6 +225,8 @@ Audiobookshelf account, so other clients keep working side by side.
   (only from the stored result list, with a daily limit and a note on every download it started, plus the history of earlier picks to learn from)
 - **Metrics** for Prometheus (`/api/metrics`) and Home Assistant (`/api/metrics.json`): missing volumes, downloads, next release, listening time
 - **Invitation page** for new members: install the app, sign in, request books – with QR codes, valid for 30 days
+- **Settings** grouped by topic – account, notifications with your push devices, listening & player, app & offline,
+  discover, appearance & language, Goodreads & API keys – with a sidebar on the desktop and a list with sub-pages on the phone
 - **English and German** interface (per user, follows your browser), light and dark design, installable as a **PWA** or as the Android app
 - **Extensions:** add your own sources as plugins without forking ([details](#-extensions))
 - Automation is **off by default** – nothing is downloaded or moved until you switch it on
@@ -263,12 +269,12 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 | <img src="docs/screenshots/stats.png" alt="Statistics" width="440"> | <img src="docs/screenshots/myratings.png" alt="My ratings" width="440"> |
 | **Year in review** | **Review: what needs your decision** |
 | <img src="docs/screenshots/wrapped.png" alt="Year in review" width="440"> | <img src="docs/screenshots/review.png" alt="Review" width="440"> |
-| **Tasks & automation** | **Quality upgrade: books with weak audio** |
-| <img src="docs/screenshots/tasks.png" alt="Tasks" width="440"> | <img src="docs/screenshots/upgrade.png" alt="Quality upgrade" width="440"> |
+| **Automation tiles** | **Quality upgrade: books with weak audio** |
+| <img src="docs/screenshots/tasks.png" alt="Automation tiles" width="440"> | <img src="docs/screenshots/upgrade.png" alt="Quality upgrade" width="440"> |
 | **Manual import of folders ABW did not download** | **Connections (admin)** |
 | <img src="docs/screenshots/manual-import.png" alt="Manual import" width="440"> | <img src="docs/screenshots/connections.png" alt="Connections" width="440"> |
-| **Setup wizard** | |
-| <img src="docs/screenshots/wizard.png" alt="Setup wizard" width="440"> | |
+| **Admin overview: what needs you** | **Setup wizard** |
+| <img src="docs/screenshots/admin.png" alt="Admin overview" width="440"> | <img src="docs/screenshots/wizard.png" alt="Setup wizard" width="440"> |
 
 ### More on the phone
 
@@ -277,8 +283,8 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 | <img src="docs/screenshots/m-series.png" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png" alt="Rate on the phone" width="200"> |
 | **Notifications** | **Listening history** | **Statistics** | **Year in review** |
 | <img src="docs/screenshots/m-notifications.png" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png" alt="Year in review on the phone" width="200"> |
-| **Invitation for new members** | | | |
-| <img src="docs/screenshots/m-invite.png" alt="Invitation page on the phone" width="200"> | | | |
+| **Invitation for new members** | **App guide with one-tap sign-in** | **Settings** | **Automation tiles (admin)** |
+| <img src="docs/screenshots/m-invite.png" alt="Invitation page on the phone" width="200"> | <img src="docs/screenshots/m-app-guide.png" alt="App guide on the phone" width="200"> | <img src="docs/screenshots/m-settings.png" alt="Settings on the phone" width="200"> | <img src="docs/screenshots/m-tasks.png" alt="Automation tiles on the phone" width="200"> |
 
 ### Dark design
 
@@ -310,7 +316,7 @@ Open **`http://<your-server>:8790`** and follow the setup wizard:
 6. **Notifications** and **extras** – all optional
 
 After the wizard ABW reads your library and asks Audible about every series. The first run takes a few minutes for a large
-library. **All automation stays off** until you enable it under *Workshop → Tasks*.
+library. **All automation stays off** until you enable it under *Admin → Automation*.
 
 > 💡 **Folders are always entered as ABW sees them inside the container.** Mount your library and download folders in
 > `.env` / `compose.yaml` first; the wizard checks that each folder exists and is writable.
@@ -586,7 +592,11 @@ Titel und Bandnummer in der gesprochenen Ansage, Sprecher) und legt ihn erst dan
   Erscheinungskalender auch als Kalender-Abo (`.ics`), Atom-Feed
 - **Hörverlauf und Statistik:** Hörverlauf je Woche, Monat und Jahr (Konten, Geräte, Uhrzeiten, liegengebliebene Bücher),
   **Jahresrückblick** als Kartenfolge, Statistik zum Bestand, eigene Bewertungen und Topliste je Tag
-- **Werkstatt:** Suche über Prowlarr, Download über SABnzbd oder NZBGet und qBittorrent, Transmission, Deluge, Real-Debrid oder TorBox,
+- **Verwaltung** (Admins): Übersicht mit allem, was dich braucht, die **Automatik als Kacheln** in der Reihenfolge, die ein Buch
+  durchläuft (Schalter, Häkchen, «Jetzt starten», **Alles pausieren**), Werkzeuge, Benutzer, Verbindungen und Verlauf
+- **Einstellungen** nach Themen: Konto, Benachrichtigungen samt Push-Geräten, Hören & Player, App & Offline, Entdecken,
+  Darstellung & Sprache, Goodreads & API-Schlüssel. Zum Verschicken gibt es die **App-Anleitung** `/app` mit Anmeldung per Tipp
+- **Suche und Download:** Suche über Prowlarr, Download über SABnzbd oder NZBGet und qBittorrent, Transmission, Deluge, Real-Debrid oder TorBox,
   Bewertung jedes Treffers mit Begründung, **Ankunftsprüfung** vor jeder Ablage (jede Datei angespielt, Null-Lücken, Laufzeit
   gegen Audible mit Befund: Sammelband, andere Aufnahme, gekürzt oder unvollständig; Bandnummer in den Tags, Sprache, Titel und Band
   in der gesprochenen Ansage, Sprecher; Zweifelsfälle unter «Prüfen» mit allen Befunden), Sammelbände aufteilen, Ablage mit
@@ -608,7 +618,7 @@ docker compose up -d --build
 ```
 
 Dann `http://<server>:8790` öffnen. Der Setup-Wizard fragt nach Audiobookshelf (Pflicht), alles andere ist optional.
-Nach der Einrichtung ist die **Automatik aus**, bis du sie unter *Werkstatt → Aufgaben* einschaltest.
+Nach der Einrichtung ist die **Automatik aus**, bis du sie unter *Verwaltung → Automatik* einschaltest.
 Ordner gibst du so an, wie ABW sie im Container sieht. Spracherkennung (Whisper) gibt es mit `ABW_WHISPER=1`.
 Die Android-App liegt unter [Releases](../../releases) (`app-v…`) und aktualisiert sich danach selbst.
 

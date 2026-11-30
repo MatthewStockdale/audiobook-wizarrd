@@ -456,10 +456,12 @@ function ShareSheet({ st, onClose }: { st: PlayerState; onClose: () => void }) {
   )
 }
 
-function SettingsSheet({ onClose }: { onClose: () => void }) {
+/** Player-Einstellungen dieses Geräts: im Player als Blatt und unter Einstellungen › Hören & Player. */
+export function PlayerSettingsFields() {
+  usePlayer()  // nach setSettings neu zeichnen
   const s = getSettings()
   return (
-    <Sheet title={t('Player-Einstellungen')} onClose={onClose}>
+    <>
       <p className="mb-2 text-xs text-muted">{t('Gelten für dieses Gerät.')}</p>
       <Num label={t('Zurückspringen')} value={s.skipBack} min={5} max={60} step={5} unit="s" onChange={skipBack => setSettings({ skipBack })} />
       <Num label={t('Vorspringen')} value={s.skipForward} min={5} max={60} step={5} unit="s" onChange={skipForward => setSettings({ skipForward })} />
@@ -471,6 +473,14 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
         <Num label={t('Klug bis')} value={s.smartTo} min={s.smartFrom + 5} max={120} step={5} unit="min" onChange={smartTo => setSettings({ smartTo })} />
         <NightSettings s={s} />
       </div>
+    </>
+  )
+}
+
+function SettingsSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet title={t('Player-Einstellungen')} onClose={onClose}>
+      <PlayerSettingsFields />
     </Sheet>
   )
 }

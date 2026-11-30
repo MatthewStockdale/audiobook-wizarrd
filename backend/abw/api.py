@@ -3,7 +3,7 @@ import json
 import os
 import re
 from collections import Counter, defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
 import httpx
@@ -1319,6 +1319,24 @@ def series_ended_set(sid: int, body: SeriesEnded):
     return {"ok": True}
 
 
+@app.get("/api/admin/overview")
+def admin_overview():
+    """Startseite der Verwaltung: Kennzahlen, was Aufmerksamkeit braucht, letzte Ereignisse."""
+    c = db.conn()
+    week = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    over = tasks.overview()
+    failed = [{"key": t["key"], "name": t["name"], "started": t["last"]["started"], "message": t["last"]["message"]}
+              for t in over["tasks"] if t["last"] and t["last"]["status"] == "error"]
+    recent = [dict(r) for r in c.execute(
+        "SELECT d.id, d.state, d.source, d.updated, d.error, b.title, b.sequence, e.name series, e.series_id FROM download d"
+        " JOIN book b ON b.id=d.book_id LEFT JOIN edition e ON e.id=b.edition_id"
+        " WHERE d.state IN ('done', 'failed', 'review', 'queued', 'downloading', 'arrived', 'verified')"
+        " ORDER BY d.updated DESC LIMIT 8")]
+    return {"metrics": metrics.collect(), "paused": db.stored("auto_paused") == "1",
+            "done_week": c.execute("SELECT COUNT(*) FROM download WHERE state='done' AND updated>=?", (week,)).fetchone()[0],
+            "failed_tasks": failed, "recent": recent}
+
+
 @app.get("/api/automation")
 def automation():
     return search.auto_overview()
@@ -1339,6 +1357,7 @@ class Automation(BaseModel):
     auto_integrity: bool | None = None
     auto_embed: bool | None = None
     auto_upgrade: bool | None = None
+    paused: bool | None = None
     min_free_gb: float | None = None
 
 
@@ -1355,6 +1374,10 @@ def automation_set(body: Automation):
             db.set_setting(key, "1" if getattr(body, key) else "0")
     if body.auto_author_series:
         tasks.request("author_series")
+    if body.paused is not None:
+        db.set_setting("auto_paused", "1" if body.paused else "0")
+        if not body.paused and db.setting("auto_search") == "1":
+            tasks.request("auto")
     if body.min_free_gb is not None:
         if not 0 <= body.min_free_gb <= 10000:
             raise HTTPException(400, "Ungültige Grenze")

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, CalendarDays, ClipboardCheck, Compass, Headphones, History, LibraryBig, ListChecks, LogOut, Moon,
-  PenLine, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, WandSparkles, Wrench, type LucideIcon, Languages } from 'lucide-react'
+  ArrowDownToLine, BarChart3, Bell, CalendarDays, ClipboardCheck, Compass, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
+  PenLine, Plug, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, WandSparkles, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
@@ -12,11 +12,11 @@ import AuthorsPage from './pages/AuthorsPage'
 import AuthorDetailPage from './pages/AuthorDetailPage'
 import DiscoverPage from './pages/DiscoverPage'
 import CalendarPage from './pages/CalendarPage'
-import TasksPage from './pages/TasksPage'
+import { AdminOverviewPage, AutomationPage, HistoryPage, ToolsPage } from './pages/AdminPage'
 import StatsPage from './pages/StatsPage'
 import ListeningPage from './pages/ListeningPage'
 import WrappedPage from './pages/WrappedPage'
-import SettingsPage from './pages/SettingsPage'
+import SettingsPage, { AdminConnectionsPage, AdminUsersPage } from './pages/SettingsPage'
 import LoginPage from './pages/LoginPage'
 import { InvitePage } from './Invite'
 import { AppGuidePage } from './AppGuide'
@@ -74,16 +74,21 @@ const AREAS: Area[] = [
     { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags },
   ] },
   // Handy/Tablet: Schraubenschlüssel im Kopf statt eigenem Platz in der unteren Leiste
-  { key: 'werkstatt', label: t('Werkstatt'), icon: Wrench, admin: true, items: [
+  { key: 'werkstatt', label: t('Verwaltung'), icon: Wrench, admin: true, items: [
+    { to: '/verwaltung', label: t('Übersicht'), icon: LayoutDashboard },
     { to: '/pruefen', label: t('Prüfen'), icon: ClipboardCheck, count: 'review' },
-    { to: '/aufgaben', label: t('Aufgaben'), icon: ListChecks },
+    { to: '/verwaltung/automatik', label: t('Automatik'), icon: ListChecks, also: ['/aufgaben'] },
+    { to: '/verwaltung/werkzeuge', label: t('Werkzeuge'), icon: Hammer },
+    { to: '/verwaltung/benutzer', label: t('Benutzer & Einladungen'), icon: Users },
+    { to: '/verwaltung/verbindungen', label: t('Verbindungen'), icon: Plug },
+    { to: '/verwaltung/verlauf', label: t('Verlauf'), icon: History },
   ] },
 ]
 
 /** In der Android-App (Brücke vorhanden) statt im Browser. */
 const inApp = typeof window.ABWAndroid?.postMessage === 'function'
 
-/** Untere Leiste (Handy/Tablet), «Hören» gross in der Mitte. «Neu» erreicht man über die Glocke, die Werkstatt über den Kopf.
+/** Untere Leiste (Handy/Tablet), «Hören» gross in der Mitte. «Neu» erreicht man über die Glocke, die Verwaltung über den Kopf.
  *  Rechts in der App «Downloads», im Browser «Statistik» (in der App über das Profilmenü). */
 const BAR = ['bibliothek', 'entdecken', 'hoeren', 'hoerverlauf', inApp ? 'downloads' : 'statistik']
 const MIDDLE = 'hoeren'
@@ -149,6 +154,12 @@ function Shell() {
   useEffect(() => { if (openedBare && window.location.pathname === '/') navigate('/hoeren', { replace: true }); openedBare = false }, [navigate])
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
   useEffect(() => {
+    // Einstellungen › Darstellung schaltet über dieses Ereignis um
+    const pick = (e: Event) => setTheme((e as CustomEvent<string>).detail)
+    window.addEventListener('abw-theme', pick)
+    return () => window.removeEventListener('abw-theme', pick)
+  }, [])
+  useEffect(() => {
     document.documentElement.dataset.theme = theme
     try { localStorage.setItem('abw-theme', theme) } catch { /* Einstellung gilt dann nur für diese Sitzung */ }
   }, [theme])
@@ -196,12 +207,19 @@ function Shell() {
             <Route path="/kalender" element={<CalendarPage />} />
             <Route path="/benachrichtigungen" element={<NotificationsPage />} />
             {admin && <Route path="/pruefen" element={<ReviewPage />} />}
-            {admin && <Route path="/aufgaben" element={<TasksPage />} />}
+            {admin && <Route path="/aufgaben" element={<Navigate to="/verwaltung/automatik" replace />} />}
+            {admin && <Route path="/verwaltung" element={<AdminOverviewPage />} />}
+            {admin && <Route path="/verwaltung/automatik" element={<AutomationPage />} />}
+            {admin && <Route path="/verwaltung/werkzeuge" element={<ToolsPage />} />}
+            {admin && <Route path="/verwaltung/benutzer" element={<AdminUsersPage />} />}
+            {admin && <Route path="/verwaltung/verbindungen" element={<AdminConnectionsPage />} />}
+            {admin && <Route path="/verwaltung/verlauf" element={<HistoryPage />} />}
             <Route path="/statistik" element={<StatsPage />} />
             {inApp && <Route path="/downloads" element={<DownloadsPage />} />}
             <Route path="/hoerverlauf" element={<ListeningPage />} />
             <Route path="/rueckblick" element={<WrappedPage />} />
             <Route path="/einstellungen" element={<SettingsPage />} />
+            <Route path="/einstellungen/:section" element={<SettingsPage />} />
             <Route path="*" element={<div className="p-8"><Empty title={t('Seite nicht gefunden')} text={t('Diese Adresse gibt es nicht. Über die Navigation kommst du zurück.')} /></div>} />
           </Routes>
         </div>
@@ -295,12 +313,12 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
   )
 }
 
-/** Werkstatt (Prüfen, Aufgaben) als Schraubenschlüssel im Kopf, mit dem Zähler offener Entscheidungen. */
+/** Verwaltung als Schraubenschlüssel im Kopf, mit dem Zähler offener Entscheidungen. */
 function WorkshopLink({ counts, on }: { counts: Counts; on: boolean }) {
   const n = counts.review
   return (
-    <Link to={on ? '/pruefen' : lastVisit.werkstatt ?? '/pruefen'} aria-current={on ? 'page' : undefined}
-      aria-label={n ? t('Werkstatt, {{v0}} offen', { v0: n }) : t('Werkstatt')} title={t('Werkstatt')}
+    <Link to={on ? '/verwaltung' : lastVisit.werkstatt ?? '/verwaltung'} aria-current={on ? 'page' : undefined}
+      aria-label={n ? t('Verwaltung, {{v0}} offen', { v0: n }) : t('Verwaltung')} title={t('Verwaltung')}
       className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-surface hover:text-text lg:hidden ${on ? 'text-accent' : 'text-muted'}`}>
       <Wrench size={18} aria-hidden />
       {n > 0 && <span className="absolute right-0.5 top-1"><Count n={n} tone={counts.reviewUsers > 0 ? 'user' : undefined} /></span>}
@@ -328,7 +346,7 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpenAt(open ? null : pathname)} aria-expanded={open} aria-haspopup="true"
         aria-label={t('Profil und Einstellungen')} title={t('Profil und Einstellungen')}
-        className={`flex h-11 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-surface hover:text-text ${pathname === '/einstellungen' ? 'text-accent' : 'text-muted'}`}>
+        className={`flex h-11 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-surface hover:text-text ${pathname.startsWith('/einstellungen') ? 'text-accent' : 'text-muted'}`}>
         <UserRound size={18} aria-hidden />
         {me.user && <span className="hidden max-w-32 truncate text-sm font-medium sm:inline">{me.user}</span>}
       </button>

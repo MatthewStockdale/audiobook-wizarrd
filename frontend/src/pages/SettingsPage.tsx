@@ -1,13 +1,17 @@
-import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CheckCircle2, CircleSlash, Download, FileUp, KeyRound, Link2, LogOut, RefreshCw, Save, ShieldCheck, Trash2, Unlink, UserPlus, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { Bell, CheckCircle2, ChevronLeft, ChevronRight, CircleSlash, Compass, Download, FileUp, Headphones, KeyRound, Link2, LogOut, Palette, RefreshCw, Save, ShieldCheck,
+  Smartphone, Trash2, Unlink, UserPlus, UserRound, type LucideIcon } from 'lucide-react'
 import { api, clearCache, fmtDate, useData } from '../api'
 import { Button, ErrorBox, Page, Section, ask, prompt } from '../ui'
 import { ApiKeys } from '../ApiKeys'
 import { InvitesPanel } from '../Invite'
 import { PushPanel } from '../Push'
 import { GROUPS, GroupForm, type CfgView } from '../Connections'
-import { t } from '../i18n'
+import { setUiLang, t, uiLang } from '../i18n'
+import { Switch } from '../Automation'
+import { NotificationPrefs } from './NotificationsPage'
+import { PlayerSettingsFields } from '../player/ui'
 import { appCommand, usePlayer } from '../player/store'
 import { OfflinePanel } from '../player/offline'
 
@@ -406,59 +410,94 @@ function ConnectionsSection({ onChange }: { onChange: () => void }) {
   )
 }
 
-/** Nur in der Android-App: was früher in der Leiste oben stand. */
+/** Nur in der Android-App: Serveradresse, Update, Neu laden und Offline. */
 function AppPanel() {
-  const { state: st } = usePlayer()
-  if (st.appBridge < 3) return null
   return (
-    <Section title={t('App')}>
-      <div className="flex flex-wrap gap-2">
+    <>
+      <div className="mt-6 flex flex-wrap gap-2">
         <Button onClick={() => appCommand('server')}><Link2 size={15} aria-hidden />{t('Serveradresse')}</Button>
         <Button onClick={() => appCommand('update')}><Download size={15} aria-hidden />{t('App-Update prüfen')}</Button>
         <Button onClick={() => appCommand('reload')}><RefreshCw size={15} aria-hidden />{t('Neu laden')}</Button>
       </div>
       <OfflinePanel />
-    </Section>
+    </>
   )
 }
 
-export default function SettingsPage() {
+/** Entdecken: was beim Hinzufügen automatisch passiert. */
+function DiscoverPrefs() {
+  const { data, reload } = useData<{ follow_on_add: boolean }>('/me')
+  const [err, setErr] = useState<string | null>(null)
+  if (!data) return <div className="skeleton h-24 rounded-xl" />
+  const set = async (v: boolean) => {
+    setErr(null)
+    try { await api('/me/prefs', { method: 'POST', body: JSON.stringify({ follow_on_add: v }) }); clearCache(); reload() } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className={box}>
+      <Switch on={data.follow_on_add} onChange={set} label={t('Hinzugefügtes markieren')}
+        hint={t('Was du unter Entdecken hinzufügst, ist gleich markiert: Du bekommst Meldungen zu neuen Bänden und siehst es im Kalender.')} />
+      {err && <p role="alert" className="mt-2 text-sm" style={{ color: 'var(--bad)' }}>{err}</p>}
+    </div>
+  )
+}
+
+/** Darstellung und Sprache der Oberfläche, je Gerät. */
+function LookPrefs() {
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
+  const pick = (v: string) => { setTheme(v); window.dispatchEvent(new CustomEvent('abw-theme', { detail: v })) }
+  const seg = (on: boolean) => `min-h-11 rounded-lg text-sm font-semibold ${on ? 'bg-accent-strong text-on-accent' : 'text-muted hover:text-text'}`
+  return (
+    <div className={`${box} space-y-5`}>
+      <div>
+        <p className="mb-2 text-sm font-semibold">{t('Design')}</p>
+        <div role="radiogroup" aria-label={t('Design')} className="grid max-w-sm grid-cols-2 gap-1 rounded-xl bg-bg p-1">
+          <button type="button" role="radio" aria-checked={theme === 'dark'} className={seg(theme === 'dark')} onClick={() => pick('dark')}>{t('Dunkel')}</button>
+          <button type="button" role="radio" aria-checked={theme === 'light'} className={seg(theme === 'light')} onClick={() => pick('light')}>{t('Hell')}</button>
+        </div>
+      </div>
+      <div>
+        <p className="mb-2 text-sm font-semibold">{t('Sprache')}</p>
+        <div role="radiogroup" aria-label={t('Sprache')} className="grid max-w-sm grid-cols-2 gap-1 rounded-xl bg-bg p-1">
+          <button type="button" role="radio" aria-checked={uiLang() === 'de'} className={seg(uiLang() === 'de')} onClick={() => uiLang() !== 'de' && setUiLang('de')}>Deutsch</button>
+          <button type="button" role="radio" aria-checked={uiLang() === 'en'} className={seg(uiLang() === 'en')} onClick={() => uiLang() !== 'en' && setUiLang('en')}>English</button>
+        </div>
+      </div>
+      <p className="text-sm text-muted">{t('Gilt für dieses Gerät.')}</p>
+    </div>
+  )
+}
+
+/** Verwaltung › Benutzer: Zugänge, Einladungen, Empfehlungsrechte und Konten aus Audiobookshelf. */
+export function AdminUsersPage() {
   const me = useData<MeInfo>('/me')
-  const admin = me.data?.role === 'admin'
-  const { data, error, reload } = useData<Settings>(admin ? '/settings' : null)
-  if (me.error && !me.data) return <Page title={t('Einstellungen')}><ErrorBox message={me.error} onRetry={me.reload} /></Page>
-  if (!me.data) return <Page title={t('Einstellungen')}><div className="skeleton h-64 rounded-2xl" /></Page>
+  const { data, error, reload } = useData<Settings>('/settings')
+  if ((me.error && !me.data) || (error && !data)) return <Page title={t('Benutzer')}><ErrorBox message={me.error ?? error ?? ''} onRetry={() => { me.reload(); reload() }} /></Page>
+  if (!me.data || !data) return <Page title={t('Benutzer')}><div className="skeleton h-64 rounded-2xl" /></Page>
   const m = me.data
   return (
-    <Page title={t('Einstellungen')} subtitle={admin
-      ? <>{t('Anmeldung, Benutzer, Goodreads und Stand der Quellen. Die Schalter der Automatik stehen unter Werkstatt,')}{' '}<Link to="/aufgaben" className="text-accent underline-offset-4 hover:underline">{t('Aufgaben')}</Link>.</>
-      : t('Dein Passwort, Push aufs Handy und dein Goodreads-Regal')}>
-      <Section title={m.auth_enabled ? t('Dein Zugang') : t('Anmeldung')}><AuthPanel key={String(m.auth_enabled) + m.user} me={m} onChange={me.reload} /></Section>
-      {admin && m.auth_enabled && data && (
-        <Section title={t('Benutzer')} hint={`${data.users.length} ${data.users.length === 1 ? t('Zugang') : t('Zugänge')}`}>
-          <UsersPanel users={data.users} meId={m.id} minLength={m.min_length} onChange={reload} />
-        </Section>
+    <Page title={t('Benutzer')} subtitle={t('Zugänge, Einladungen und wer wem empfehlen darf')}>
+      {!m.auth_enabled ? <Section title={t('Anmeldung')}><AuthPanel me={m} onChange={me.reload} /></Section> : (
+        <>
+          <Section title={t('Zugänge')} hint={`${data.users.length} ${data.users.length === 1 ? t('Zugang') : t('Zugänge')}`}>
+            <UsersPanel users={data.users} meId={m.id} minLength={m.min_length} onChange={reload} />
+          </Section>
+          <Section title={t('Einladen')} hint={t('Seite mit App, Anmeldung und QR-Codes für neue Mitglieder')}><InvitesPanel /></Section>
+          {data.users.length > 1 && <Section title={t('Weiterempfehlen')} hint={t('Wer wem Serien empfehlen darf')}><RecRulesPanel /></Section>}
+          <Section title={t('Nutzer aus Audiobookshelf')} hint={t('Gleicher Benutzername, gleiches Passwort')}><AbsPanel users={data.users} onChange={reload} /></Section>
+        </>
       )}
-      {admin && m.auth_enabled && (
-        <Section title={t('Einladen')} hint={t('Seite mit App, Anmeldung und QR-Codes für neue Mitglieder')}><InvitesPanel /></Section>
-      )}
-      {admin && m.auth_enabled && data && data.users.length > 1 && (
-        <Section title={t('Weiterempfehlen')} hint={t('Wer wem Serien empfehlen darf')}>
-          <RecRulesPanel />
-        </Section>
-      )}
-      {admin && m.auth_enabled && data && (
-        <Section title={t('Nutzer aus Audiobookshelf')} hint={t('Gleicher Benutzername, gleiches Passwort')}>
-          <AbsPanel users={data.users} onChange={reload} />
-        </Section>
-      )}
-      <AppPanel />
-      <Section title={t('Push aufs Handy')}><PushPanel box={box} /></Section>
-      <Section title={t('Goodreads verknüpfen')}><GoodreadsPanel key={m.goodreads.user + m.goodreads.shelf} g={m.goodreads} onChange={me.reload} /></Section>
-      <Section title={t('API-Schlüssel')} hint={t('Zugang für Skripte und andere Programme')}><ApiKeys /></Section>
-      {admin && error && !data && <div className="mt-8"><ErrorBox message={error} onRetry={reload} /></div>}
-      {admin && <ConnectionsSection onChange={reload} />}
-      {admin && data && (
+    </Page>
+  )
+}
+
+/** Verwaltung › Verbindungen: Dienste einrichten und ihr Stand. */
+export function AdminConnectionsPage() {
+  const { data, error, reload } = useData<Settings>('/settings')
+  return (
+    <Page title={t('Verbindungen')} subtitle={t('Audiobookshelf, Suche, Download-Programme und Meldungen')}>
+      {error && !data && <ErrorBox message={error} onRetry={reload} />}
+      {data && (
         <Section title={t('Stand der Quellen und Dienste')}>
           <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {data.sources.map(s => (
@@ -473,6 +512,123 @@ export default function SettingsPage() {
           </ul>
         </Section>
       )}
+      <ConnectionsSection onChange={reload} />
+    </Page>
+  )
+}
+
+function useMedia(query: string) {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const change = () => setOn(mq.matches)
+    mq.addEventListener('change', change)
+    return () => mq.removeEventListener('change', change)
+  }, [query])
+  return on
+}
+
+interface SectionDef { key: string; title: string; hint: string; icon: LucideIcon; app?: boolean }
+const SECTIONS: SectionDef[] = [
+  { key: 'konto', title: t('Konto'), hint: t('Anmeldung, Passwort, Abmelden'), icon: UserRound },
+  { key: 'benachrichtigungen', title: t('Benachrichtigungen'), hint: t('Was du bekommst, Push und Geräte'), icon: Bell },
+  { key: 'hoeren', title: t('Hören & Player'), hint: t('Springen, Schlaftimer, nächstes Buch'), icon: Headphones },
+  { key: 'app', title: t('App & Offline'), hint: t('Server, Update, Bücher auf dem Gerät'), icon: Smartphone, app: true },
+  { key: 'entdecken', title: t('Entdecken'), hint: t('Hinzugefügtes markieren'), icon: Compass },
+  { key: 'darstellung', title: t('Darstellung & Sprache'), hint: t('Hell oder dunkel, Deutsch oder Englisch'), icon: Palette },
+  { key: 'verknuepfungen', title: t('Goodreads & API-Schlüssel'), hint: t('Regal verknüpfen, Zugang für Skripte'), icon: KeyRound },
+]
+
+function SectionBody({ k, me, onMe }: { k: string; me: MeInfo; onMe: () => void }) {
+  if (k === 'konto') return (
+    <>
+      <AuthPanel key={String(me.auth_enabled) + me.user} me={me} onChange={onMe} />
+      {me.user && <div className="mt-6"><Button onClick={async () => { await api('/auth/logout', { method: 'POST' }); clearCache(); window.location.reload() }}><LogOut size={15} aria-hidden />{t('Abmelden')}</Button></div>}
+    </>
+  )
+  if (k === 'benachrichtigungen') return (
+    <div className="mt-6 space-y-8">
+      <NotificationPrefs />
+      <section><h2 className="mb-3 text-sm font-semibold text-muted">{t('Geräte mit Push')}</h2><PushPanel box={box} /></section>
+    </div>
+  )
+  if (k === 'hoeren') return <div className={`${box} mt-6 max-w-xl`}><PlayerSettingsFields /></div>
+  if (k === 'app') return <AppPanel />
+  if (k === 'entdecken') return <div className="mt-6 max-w-2xl"><DiscoverPrefs /></div>
+  if (k === 'darstellung') return <div className="mt-6 max-w-2xl"><LookPrefs /></div>
+  return (
+    <>
+      <Section title={t('Goodreads verknüpfen')}><GoodreadsPanel key={me.goodreads.user + me.goodreads.shelf} g={me.goodreads} onChange={onMe} /></Section>
+      <Section title={t('API-Schlüssel')} hint={t('Zugang für Skripte und andere Programme')}><ApiKeys /></Section>
+    </>
+  )
+}
+
+/** Einstellungen: am Computer Seitenleiste mit Bereichen, am Handy eine Liste, jeder Bereich mit eigener Adresse. */
+export default function SettingsPage() {
+  const { section } = useParams()
+  const me = useData<MeInfo>('/me')
+  const { state: st } = usePlayer()
+  const wide = useMedia('(min-width: 1024px)')
+  const admin = me.data?.role === 'admin'
+  const sections = SECTIONS.filter(x => !x.app || st.appBridge >= 3)
+  if (me.error && !me.data) return <Page title={t('Einstellungen')}><ErrorBox message={me.error} onRetry={me.reload} /></Page>
+  if (!me.data) return <Page title={t('Einstellungen')}><div className="skeleton h-64 rounded-2xl" /></Page>
+  const m = me.data
+  const current = sections.find(x => x.key === section) ?? (wide ? sections[0] : null)
+  const adminLink = admin && (
+    <Link to="/verwaltung" className="flex min-h-14 items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 font-semibold text-text hover:bg-accent/15">
+      <ShieldCheck size={20} aria-hidden className="text-accent" />
+      <span className="flex-1">{t('Verwaltung öffnen')}<span className="block text-sm font-normal text-muted">{t('Automatik, Prüfen, Benutzer, Verbindungen')}</span></span>
+      <ChevronRight size={18} aria-hidden className="text-muted" />
+    </Link>
+  )
+  if (!current) return (
+    <Page title={t('Einstellungen')}>
+      <div className="mt-6 flex items-center gap-4 rounded-2xl border border-line bg-surface p-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent/15 font-[family-name:var(--font-display)] text-xl font-bold text-accent">{(m.user ?? 'A').slice(0, 1).toUpperCase()}</span>
+        <span className="min-w-0"><span className="block truncate text-lg font-semibold">{m.user ?? t('Ohne Anmeldung')}</span>
+          <span className="block text-sm text-muted">{admin ? t('Administrator') : t('Benutzer')}{m.abs_name ? ` · ${t('Konto aus Audiobookshelf')}` : ''}</span></span>
+      </div>
+      {adminLink && <div className="mt-3">{adminLink}</div>}
+      <ul className="mt-6 overflow-hidden rounded-2xl border border-line bg-surface">
+        {sections.map(x => (
+          <li key={x.key} className="border-b border-line last:border-b-0">
+            <Link to={`/einstellungen/${x.key}`} className="flex min-h-16 items-center gap-3 px-4 hover:bg-surface-2">
+              <x.icon size={20} aria-hidden className="shrink-0 text-accent" />
+              <span className="min-w-0 flex-1"><span className="block font-medium">{x.title}</span><span className="block truncate text-sm text-muted">{x.hint}</span></span>
+              <ChevronRight size={18} aria-hidden className="shrink-0 text-faint" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-center text-xs text-faint">AudioBook Wizarrd {__APP_VERSION__}</p>
+    </Page>
+  )
+  return (
+    <Page title={wide ? t('Einstellungen') : current.title}>
+      {!wide && <Link to="/einstellungen" className="-mt-1 mb-2 inline-flex min-h-10 items-center gap-1 text-sm text-accent hover:underline"><ChevronLeft size={16} aria-hidden />{t('Alle Einstellungen')}</Link>}
+      <div className="flex gap-10">
+        {wide && (
+          <nav aria-label={t('Einstellungen')} className="mt-6 w-60 shrink-0">
+            <ul className="space-y-0.5">
+              {sections.map(x => (
+                <li key={x.key}>
+                  <Link to={`/einstellungen/${x.key}`} aria-current={x.key === current.key ? 'page' : undefined}
+                    className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm font-medium ${x.key === current.key ? 'bg-surface-2 text-text' : 'text-muted hover:bg-surface hover:text-text'}`}>
+                    <x.icon size={16} aria-hidden className={x.key === current.key ? 'text-accent' : ''} />{x.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {adminLink && <div className="mt-4 border-t border-line pt-4">{adminLink}</div>}
+          </nav>
+        )}
+        <div className="min-w-0 flex-1">
+          {wide && <><h2 className="mt-6 font-[family-name:var(--font-display)] text-2xl font-bold">{current.title}</h2><p className="text-sm text-muted">{current.hint}</p></>}
+          <SectionBody k={current.key} me={m} onMe={me.reload} />
+        </div>
+      </div>
     </Page>
   )
 }
