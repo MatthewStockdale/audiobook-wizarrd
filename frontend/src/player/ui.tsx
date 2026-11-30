@@ -345,7 +345,7 @@ function SleepSheet({ st, onClose }: { st: PlayerState; onClose: () => void }) {
         </div>
       </div>
       <div className="mt-5 border-t border-line pt-3">
-        <Toggle label={t('Ausblenden')} hint={t('Die letzten 30 Sekunden werden leiser')} value={s.fade} onChange={fade => setSettings({ fade })} />
+        <Toggle label={t('Sanft ausblenden')} hint={t('Die letzten 30 Sekunden werden leiser')} value={s.fade} onChange={fade => setSettings({ fade })} />
         <Toggle label={t('Hinweiston')} hint={t('Leiser Ton 30 Sekunden vor dem Ende')} value={s.tone} onChange={tone => setSettings({ tone })} />
         <Toggle label={t('Schütteln verlängert')} hint={t('Handy schütteln gibt 5 Minuten mehr')} value={s.shake} onChange={shake => setSettings({ shake })} />
         <Toggle label={t('Timer wiederholen')} hint={t('Bis 30 Minuten nach dem Stopp startet Weiterhören, auch per Kopfhörer, denselben Timer neu')} value={s.repeat} onChange={repeat => setSettings({ repeat })} />
