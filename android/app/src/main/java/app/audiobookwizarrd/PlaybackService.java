@@ -15,6 +15,8 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
@@ -120,6 +122,8 @@ public class PlaybackService extends MediaSessionService {
         // Netz über den ABW-Server, offline geladene Bücher aus Dateien im App-Ordner
         player = new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, dataSource)))
             .setSeekBackIncrementMs(s.skipBack * 1000L).setSeekForwardIncrementMs(s.skipForward * 1000L)
+            // Audio-Fokus: andere Apps pausieren, solange das Buch läuft; Anrufe und Navigationsansagen pausieren das Buch
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
             .setHandleAudioBecomingNoisy(true).build();
         player.addListener(new Player.Listener() {
             @Override public void onIsPlayingChanged(boolean playing) {
