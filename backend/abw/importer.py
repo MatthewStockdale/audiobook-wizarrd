@@ -42,6 +42,37 @@ def _frees_teil(fn):
     return wrapper
 
 
+_link_warned = False  # Hinweis im Log nur einmal
+
+
+def place(src: Path, dst: Path) -> None:
+    """Datei in den neuen Ordner legen: als Hardlink, wenn eingeschaltet und möglich (gleiche Platte), sonst als Kopie.
+    Die Quelle bleibt unverändert, ein Torrent kann also weiter verteilen."""
+    if config.IMPORT_HARDLINK:
+        try:
+            os.link(src, dst)
+            return
+        except OSError as e:
+            global _link_warned
+            if not _link_warned:
+                _link_warned = True
+                print(f"ABW: hard link not possible, copying instead ({e.strerror}); downloads and library must be inside one mount", flush=True)
+    shutil.copyfile(src, dst)
+
+
+def separate(folder: Path) -> int:
+    """Hardlinks im Buchordner durch eigene Kopien ersetzen, bevor etwas die Dateien an Ort und Stelle überschreibt
+    (Audiobookshelf schreibt beim Einbetten in dieselbe Datei). Sonst änderte das auch die Datei des seedenden Torrents."""
+    n = 0
+    for f in folder.iterdir() if folder.is_dir() else []:
+        if f.is_file() and f.stat().st_nlink > 1:
+            tmp = f.with_name(f".{f.name}.abw-kopie")
+            shutil.copyfile(f, tmp)
+            os.replace(tmp, f)
+            n += 1
+    return n
+
+
 def carry_metadata(old: Path, new: Path) -> None:
     """metadata.json des ersetzten Buches übernehmen, aber ohne Kapitel: die gehören zu den alten Dateien. Audiobookshelf
     nähme sie sonst für die neuen (Silmarillion 18.11.: Kapitel endeten hinter dem Buch, falsche Reihenfolge)."""
@@ -274,7 +305,7 @@ def replace(book: dict, download: dict) -> str:
         dst = tmp / Path(rel).name
         if dst.exists():
             raise ValueError(f"Doppelter Dateiname im Download: {Path(rel).name}")
-        shutil.copyfile(src / rel, dst)
+        place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
     if (target / "metadata.json").is_file():  # deine Angaben aus Audiobookshelf bleiben erhalten
@@ -316,7 +347,7 @@ def _merge_into(book: dict, src: Path, target: Path, files: list[str]) -> str:
         dst = tmp / Path(rel).name
         if dst.exists() or (target / dst.name).exists():
             raise ValueError(f"Doppelter Dateiname: {Path(rel).name}")
-        shutil.copyfile(src / rel, dst)
+        place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
     if not (target / "metadata.json").exists() and not (tmp / "metadata.json").exists():
@@ -351,7 +382,7 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
         dst = tmp / Path(rel).name  # flach ablegen, wie die bestehenden Bücher
         if dst.exists():
             raise ValueError(f"Doppelter Dateiname im Download: {Path(rel).name}")
-        shutil.copyfile(src / rel, dst)
+        place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
     if not (tmp / "metadata.json").exists():

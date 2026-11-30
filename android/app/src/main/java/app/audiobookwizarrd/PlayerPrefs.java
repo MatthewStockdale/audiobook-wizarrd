@@ -15,7 +15,7 @@ final class PlayerPrefs {
 
     static final class Settings {
         int skipBack = 10, skipForward = 30, sleepMinutes = 30, smartFrom = 20, smartTo = 40;
-        boolean rewind = true, autoNext = true, fade = true, tone = true, shake = true;
+        boolean rewind = true, autoNext = true, fade = true, tone = true, shake = true, repeat = true;
         boolean night = false;
         int nightFrom = 22 * 60, nightTo = 5 * 60;
         String nightMode = "smart";
@@ -26,6 +26,14 @@ final class PlayerPrefs {
             int m = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
             return nightFrom <= nightTo ? m >= nightFrom && m < nightTo : m >= nightFrom || m < nightTo;
         }
+    }
+
+    /** So lange nach dem Stopp durch den Timer startet ein erneutes Abspielen denselben Timer neu. */
+    static final long REPEAT_MS = 30 * 60_000L;
+
+    /** Timer neu stellen? Nur wenn er selbst gestoppt hat (endedAt > 0) und das Weiterspielen bald danach kommt. */
+    static boolean repeatSleep(Settings s, long endedAt, long now) {
+        return s.repeat && endedAt > 0 && now - endedAt >= 0 && now - endedAt < REPEAT_MS;
     }
 
     private static int bounded(JSONObject o, String key, int fallback, int min, int max) {
@@ -47,7 +55,7 @@ final class PlayerPrefs {
             clean.put("sleepMinutes", bounded(o, "sleepMinutes", 30, 5, 120));
             clean.put("smartFrom", bounded(o, "smartFrom", 20, 5, 115));
             clean.put("smartTo", bounded(o, "smartTo", 40, 10, 120));
-            for (String k : new String[]{"rewind", "autoNext", "fade", "tone", "shake"}) clean.put(k, o.optBoolean(k, true));
+            for (String k : new String[]{"rewind", "autoNext", "fade", "tone", "shake", "repeat"}) clean.put(k, o.optBoolean(k, true));
             JSONObject n = o.optJSONObject("night");
             if (n != null) {
                 JSONObject night = new JSONObject();
@@ -76,6 +84,7 @@ final class PlayerPrefs {
             s.fade = o.optBoolean("fade", true);
             s.tone = o.optBoolean("tone", true);
             s.shake = o.optBoolean("shake", true);
+            s.repeat = o.optBoolean("repeat", true);
             JSONObject n = o.optJSONObject("night");
             if (n != null) {
                 s.night = n.optBoolean("enabled", false);

@@ -10,7 +10,7 @@ listening app on top.
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.10.25-d23a63)
+![Version](https://img.shields.io/badge/version-0.10.28-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
@@ -168,7 +168,7 @@ Audiobookshelf account, so other clients keep working side by side.
 ### 🔎 Workshop – search, download, check, import (admins)
 - Search via **[Prowlarr](https://prowlarr.com/)** across your Usenet and torrent indexers, with several query variants per volume
 - Download via **SABnzbd** (or anything with its API) or **NZBGet**, and **qBittorrent**, **Transmission**, **Deluge**, **Real-Debrid** or
-  **TorBox**, each into its own folder; finished torrents are stopped
+  **TorBox**, each into its own folder; finished torrents are stopped, or keep seeding if you switch that on (private trackers)
 - **Scoring with reasons:** every result is rated *sure*, *possible* or *rejected* – and ABW tells you why (title, volume number,
   author, narrator, language, size, omnibus, uploaded before release …). Results the same size as a download that already failed the
   runtime check are never *sure*, and a result that has disappeared at the indexer counts as failed, so the next best one is tried
@@ -191,7 +191,8 @@ Audiobookshelf account, so other clients keep working side by side.
     *rejected* download is never filed. Results with the same size as a download that already failed are never trusted again
 - **Omnibus downloads are split** into one folder per volume, by volume number, by title or by Audible runtimes; while an omnibus is
   downloading, the volumes it brings are hidden from *Select a result*
-- **Import** into the right folder, next to the volumes you already have; Audiobookshelf is told to rescan
+- **Import** into the right folder, next to the volumes you already have; Audiobookshelf is told to rescan. Files are copied or
+  hard-linked, the download stays untouched
 - **Your folder structure**: `Series/Book X - Title`, `Author/Series/Book X - Title` or your own scheme with placeholders, with a live preview
   and the book is matched with Audible by ASIN
 - **Better editions replace worse ones** automatically; old files go to a **trash folder**, nothing is deleted without a button press
@@ -359,7 +360,7 @@ docker compose up -d --build
 
 Open **`http://<your-server>:8790`** and follow the setup wizard:
 
-1. **Account** – create an admin (or skip: then ABW is only reachable from your home network)
+1. **Account** – create an admin (or skip: then ABW is only reachable from your home network; headless setup below)
 2. **Audiobookshelf** – address, API key, pick your English and/or German library *(required)*
 3. **Folder structure** – how new books are filed (see below)
 4. **Prowlarr** – test the connection, tick the indexers ABW may use
@@ -369,6 +370,18 @@ Open **`http://<your-server>:8790`** and follow the setup wizard:
 Every step after Audiobookshelf can be skipped. After the wizard ABW reads your library and asks Audible about every series.
 The first run takes a few minutes for a large library. **All automation stays off** until you enable it under
 *Admin → Automation*.
+
+**Headless server, only reachable through a reverse proxy?** Until an admin exists, ABW refuses every request that comes
+through a proxy, so nobody else can claim it. Create the admin without a browser instead, then sign in through your proxy:
+
+```sh
+docker exec -it audiobook-wizarrd abw-admin create admin    # asks for the password (at least 10 characters)
+```
+
+Or set `ABW_ADMIN_USER` and `ABW_ADMIN_PASSWORD` (or `ABW_ADMIN_PASSWORD_FILE` for a Docker secret) for the first start.
+They only take effect while there is no account and never overwrite one, so remove them afterwards. Locked out later?
+`abw-admin password <name>` sets a new password, `abw-admin list` shows the accounts. An SSH tunnel works too:
+`ssh -L 8790:localhost:8790 your-server`, then open `http://localhost:8790`.
 
 > 💡 **Folders are always entered as ABW sees them inside the container.** Mount your library and download folders first;
 > the wizard checks that each folder exists and is writable.
@@ -418,6 +431,13 @@ There are two layers:
 | `TORRENT_COMPLETE_HOST` | `/torrent-complete` | qBittorrent's save folder for ABW (`QBIT_SAVE_ROOT` is the same folder as qBittorrent sees it) |
 | `WHISPER_MODELS_HOST` | `/models/whisper` | Optional cache for the speech model |
 | `ABW_PLUGINS_HOST` | `/plugins` | Optional extensions |
+
+**Seeding and hard links** (private trackers): under *Settings → Connections*, *Keep seeding finished torrents* leaves
+finished torrents running; ABW then leaves the torrent and its folder to your download client (or a tool like Cleanuparr) and only
+tidies the folder up once the torrent is gone. *Use hard links instead of copies* files a book without taking extra space. Hard
+links only work within one file system **and one mount**: mount a common parent folder (e.g. `/mnt/user/data:/media`) and point
+the library folders and the torrent folder (`LIBRARY_EN_ROOT`, `LIBRARY_DE_ROOT`, `TORRENT_COMPLETE_ROOT`) at folders inside it,
+as with Sonarr. With separate mounts ABW copies instead. Both are also available as `ABW_TORRENT_SEED=1` and `ABW_IMPORT_HARDLINK=1`.
 
 ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (prebuilt image, e.g. `99:100` on Unraid) – make sure that user may read the download folders and write to the library. With `PUID`, ABW takes ownership of `/data` on start; other folders are never changed.
 

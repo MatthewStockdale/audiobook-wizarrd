@@ -31,6 +31,7 @@ export const GROUPS: Group[] = [
       { name: 'LIBRARY_DE_ROOT', label: t('Ordner der deutschen Bibliothek') },
       { name: 'LIBRARY_TRASH', label: t('Papierkorb'), hint: t('Auf derselben Platte wie die Bibliotheken') },
       { name: 'IMPORT_ENABLED', label: t('ABW darf Bücher in die Bibliothek legen'), type: 'checkbox' },
+      { name: 'IMPORT_HARDLINK', label: t('Hardlinks statt Kopien, wenn Downloads und Bibliothek auf derselben Platte liegen'), type: 'checkbox' },
     ],
   },
   {
@@ -72,6 +73,7 @@ export const GROUPS: Group[] = [
       { name: 'QBIT_CATEGORY', label: t('Kategorie'), when: v => tc(v) === 'qbittorrent' },
       { name: 'QBIT_SAVE_ROOT', label: t('Speicherordner aus Sicht des Download-Programms'), when: v => !debrid(v) },
       { name: 'TORRENT_COMPLETE_ROOT', label: t('Ordner der fertigen Torrents aus Sicht von ABW') },
+      { name: 'TORRENT_SEED', label: t('Fertige Torrents weiter seeden (private Tracker). Torrent und Ordner entfernt dann das Download-Programm'), type: 'checkbox', when: v => !debrid(v) },
     ],
   },
   {

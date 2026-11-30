@@ -6,10 +6,12 @@ Ein Benutzer kann mit einem Konto in Audiobookshelf verknüpft sein. Dann gelten
 ABW fragt bei der Anmeldung Audiobookshelf und speichert das Passwort nicht. Ein eigenes ABW-Passwort gilt daneben weiter."""
 import hashlib
 import hmac
+import os
 import secrets
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 from . import abs as abs_mod
 from . import db
@@ -175,6 +177,20 @@ def set_password(user_id: int, password: str, name: str | None = None, keep_toke
         raise ValueError("Diesen Benutzernamen gibt es schon")
     c.execute("UPDATE user SET name=?, hash=? WHERE id=?", (name, _hash(password), user_id))
     c.execute("DELETE FROM session WHERE user_id=? AND token_hash<>?", (user_id, _digest(keep_token) if keep_token else ""))
+
+
+def admin_from_env() -> str | None:
+    """Erster Administrator ohne Browser (Server ohne Bildschirm, nur über Reverse Proxy erreichbar): ABW_ADMIN_USER mit
+    ABW_ADMIN_PASSWORD oder ABW_ADMIN_PASSWORD_FILE. Wirkt nur, solange es noch keinen Benutzer gibt, und überschreibt nie."""
+    name = os.environ.get("ABW_ADMIN_USER", "").strip()
+    if not name or enabled():
+        return None
+    path = os.environ.get("ABW_ADMIN_PASSWORD_FILE", "")
+    password = Path(path).read_text().strip() if path and Path(path).is_file() else os.environ.get("ABW_ADMIN_PASSWORD", "")
+    if not password:
+        raise ValueError("ABW_ADMIN_USER is set, but ABW_ADMIN_PASSWORD or ABW_ADMIN_PASSWORD_FILE is missing")
+    create(name, password, "admin")
+    return name
 
 
 def admins() -> int:

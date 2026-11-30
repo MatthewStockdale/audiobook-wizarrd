@@ -53,16 +53,18 @@ export interface PlayerState {
 }
 export interface Settings {
   skipBack: number; skipForward: number; rewind: boolean; autoNext: boolean
-  sleepMinutes: number; smartFrom: number; smartTo: number; fade: boolean; tone: boolean; shake: boolean
+  sleepMinutes: number; smartFrom: number; smartTo: number; fade: boolean; tone: boolean; shake: boolean; repeat: boolean
   night: { enabled: boolean; from: string; to: string; mode: Exclude<SleepMode, 'off'> }
 }
 
 export const DEFAULTS: Settings = {
   skipBack: 10, skipForward: 30, rewind: true, autoNext: true, sleepMinutes: 30, smartFrom: 20, smartTo: 40,
-  fade: true, tone: true, shake: true, night: { enabled: false, from: '22:00', to: '05:00', mode: 'smart' },
+  fade: true, tone: true, shake: true, repeat: true, night: { enabled: false, from: '22:00', to: '05:00', mode: 'smart' },
 }
 export const SPEEDS = [0.8, 1, 1.1, 1.25, 1.5, 1.75, 2] as const
 const FADE_MS = 30_000
+/** So lange nach dem Stopp durch den Timer startet ein erneutes Abspielen denselben Timer neu. */
+const REPEAT_MS = 30 * 60_000
 const SYNC_MS = 15_000
 
 // ---------- Gerätespeicher ----------
@@ -241,6 +243,8 @@ class WebEngine implements Engine {
   private lastSync = 0
   private pausedAt = 0
   private toned = false
+  private lastSleep: { mode: SleepMode; minutes?: number } | null = null
+  private sleepEndedAt = 0
   private call = 0
   private ctx: AudioContext | null = null
 
@@ -339,6 +343,9 @@ class WebEngine implements Engine {
     }
     this.pausedAt = 0
     if (state.sleep.mode === 'off' && nightActive(settings)) this.sleep(settings.night.mode)
+    else if (state.sleep.mode === 'off' && settings.repeat && this.lastSleep && this.sleepEndedAt && Date.now() - this.sleepEndedAt < REPEAT_MS)
+      this.sleep(this.lastSleep.mode, this.lastSleep.minutes)
+    this.sleepEndedAt = 0
     el.volume = 1
     el.play().catch(e => patch({ error: (e as Error).message }))
   }
@@ -403,6 +410,7 @@ class WebEngine implements Engine {
         el.pause()
         el.volume = 1
         sleep = { mode: 'off', remainingMs: null, targetMs: null }
+        this.sleepEndedAt = Date.now()
       }
     }
     // Nächste Datei vorwärmen, damit der Wechsel ohne Lücke klappt
@@ -460,6 +468,8 @@ class WebEngine implements Engine {
   }
   sleep(mode: SleepMode, minutes?: number) {
     this.toned = false
+    if (mode === 'off') this.sleepEndedAt = 0
+    else this.lastSleep = { mode, minutes }
     if (this.el) this.el.volume = 1
     patch({ sleep: sleepTarget(mode, this.globalMs(), state.info?.chapters ?? [], state.speed, settings, minutes) })
   }

@@ -40,6 +40,8 @@ def candidates() -> list[dict]:
             (folder.name,)).fetchone()
         if d and d["state"] in ACTIVE:
             continue  # wird noch gebraucht
+        if root == config.TORRENT_COMPLETE_ROOT and torrent.seeding(folder.name):
+            continue  # verteilt noch weiter: Aufräumen übernimmt das Download-Programm
         size, files = _size(folder)
         out.append({"marker": folder.name, "bytes": size, "files": files, "root": str(root),
                     "source": _root_name(root),

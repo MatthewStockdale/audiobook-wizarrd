@@ -97,6 +97,9 @@ public class PlaybackService extends MediaSessionService {
     // Schlaf-Timer: entweder Restzeit beim Abspielen oder Zielposition im Buch
     private String sleepMode = "off";
     private long sleepRemainingMs = -1, sleepTargetMs = -1, shakeAt;
+    private String lastSleepMode = "off";
+    private int lastSleepMinutes = 0;
+    private long sleepEndedAt;
     private boolean toned;
     private ToneGenerator tone;
     private SensorManager sensors;
@@ -190,6 +193,9 @@ public class PlaybackService extends MediaSessionService {
         }
         pausedAt = 0;
         if ("off".equals(sleepMode) && s.nightActive()) setSleep(s.nightMode, s.sleepMinutes);
+        else if ("off".equals(sleepMode) && PlayerPrefs.repeatSleep(s, sleepEndedAt, SystemClock.elapsedRealtime()))
+            setSleep(lastSleepMode, lastSleepMinutes);
+        sleepEndedAt = 0;
     }
 
     // ---------- Schlaf-Timer ----------
@@ -208,7 +214,10 @@ public class PlaybackService extends MediaSessionService {
         player.setVolume(1f);
         if (!"minutes".equals(mode) && !"chapter".equals(mode) && !"smart".equals(mode)) {
             sleepMode = "off"; sleepRemainingMs = -1; sleepTargetMs = -1;
+            sleepEndedAt = 0;
         } else {
+            lastSleepMode = mode;
+            lastSleepMinutes = minutes;
             long[] t = PlayerPrefs.sleepTarget(mode, globalTimeMs(), chapterStarts, chapterEnds, player.getPlaybackParameters().speed,
                 PlayerPrefs.settings(this), minutes);
             sleepMode = t[1] >= 0 ? mode : ("chapter".equals(mode) ? "minutes" : mode);
@@ -255,6 +264,7 @@ public class PlaybackService extends MediaSessionService {
             player.pause();
             player.setVolume(1f);
             sleepMode = "off"; sleepRemainingMs = -1; sleepTargetMs = -1;
+            sleepEndedAt = SystemClock.elapsedRealtime();
             sleepChanged();
         }
     }

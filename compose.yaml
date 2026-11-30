@@ -36,6 +36,7 @@ services:
       QBIT_USERNAME_FILE: /run/secrets/qbit_username
       QBIT_PASSWORD_FILE: /run/secrets/qbit_password
       QBIT_SAVE_ROOT: ${QBIT_SAVE_ROOT:-}
+      ABW_TORRENT_SEED: ${ABW_TORRENT_SEED:-}
       # Optional: FlareSolverr für Goodreads-Genres und Erweiterungen
       FLARESOLVERR_URL: ${FLARESOLVERR_URL:-}
       # Erweiterungen (zusätzliche Quellen), siehe backend/abw/plugins.py
@@ -44,6 +45,7 @@ services:
       WHISPER_CACHE: /models/whisper
       HF_HUB_OFFLINE: "1"
       ABW_IMPORT_ENABLED: ${ABW_IMPORT_ENABLED:-0}
+      ABW_IMPORT_HARDLINK: ${ABW_IMPORT_HARDLINK:-}
       LIBRARY_EN_ROOT: /library-root/${LIBRARY_EN_DIR:-audiobooks-en}
       LIBRARY_DE_ROOT: /library-root/${LIBRARY_DE_DIR:-audiobooks-de}
       LIBRARY_TRASH: /library-root/${LIBRARY_TRASH_DIR:-.abw-trash}
@@ -52,6 +54,10 @@ services:
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       NTFY_TOKEN_FILE: /run/secrets/ntfy_token
       ABW_PUBLIC_URL: ${ABW_PUBLIC_URL:-}
+      # Erster Administrator ohne Browser (nur solange es keinen Benutzer gibt)
+      ABW_ADMIN_USER: ${ABW_ADMIN_USER:-}
+      ABW_ADMIN_PASSWORD: ${ABW_ADMIN_PASSWORD:-}
+      ABW_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
     volumes:
       - ${ABW_DATA:-./data}:/data
       - ${ABS_API_KEY_HOST_FILE:-/dev/null}:/run/secrets/abs_api_key:ro
@@ -66,6 +72,7 @@ services:
       # Ganze Musik-Freigabe: Bibliotheken und Papierkorb der Umwandlung liegen so auf derselben Platte (Verschieben statt Kopieren)
       - ${MUSIC_ROOT_HOST:-/dev/null}:/library-root
       - ${NTFY_TOKEN_HOST_FILE:-/dev/null}:/run/secrets/ntfy_token:ro
+      - ${ABW_ADMIN_PASSWORD_HOST_FILE:-/dev/null}:/run/secrets/admin_password:ro
       # Optional: Eingangsordner für den Handimport (Hörbücher, die nicht über ABW geladen wurden); nur lesend
       - ${IMPORT_HOST:-/dev/null}:/import:ro
     # Laufen Prowlarr, SABnzbd usw. in anderen Compose-Projekten, ihre Netze in compose.override.yaml ergänzen

@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import db, scoring, verify
+from . import db, importer, scoring, verify
 
 COVER = {".jpg", ".jpeg", ".png"}
 
@@ -311,7 +311,7 @@ def split(download: dict, book: dict, root: Path) -> dict:
                     dst = tmp / f.name
                     if dst.exists():
                         dst = tmp / f"{i:03d} - {f.name}"
-                    shutil.copyfile(f, dst)
+                    importer.place(f, dst)
                     if dst.stat().st_size != f.stat().st_size:
                         raise IOError(f"Kopie von {f.name} ist unvollständig")
                 else:

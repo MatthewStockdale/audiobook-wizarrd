@@ -32,6 +32,7 @@ FIELDS: dict[str, Field] = {
     "LIBRARY_DE_ROOT": Field("LIBRARY_DE_ROOT", "path", "/library-de", "abs"),
     "LIBRARY_TRASH": Field("LIBRARY_TRASH", "path", "/library-trash", "abs"),
     "IMPORT_ENABLED": Field("ABW_IMPORT_ENABLED", "bool", "0", "abs"),
+    "IMPORT_HARDLINK": Field("ABW_IMPORT_HARDLINK", "bool", "0", "abs"),  # Hardlink statt Kopie, Rückfall auf Kopie
     # Ordnerstruktur beim Ablegen (siehe folders.py)
     "FOLDER_SERIES": Field("ABW_FOLDER_SERIES", "scheme", "{series}/<Book {seq} - >{title}", "folders"),
     "FOLDER_SINGLE": Field("ABW_FOLDER_SINGLE", "scheme", "Standalone - {author}/{title}", "folders"),
@@ -55,6 +56,8 @@ FIELDS: dict[str, Field] = {
     "QBIT_CATEGORY": Field("QBIT_CATEGORY", "str", "abw", "qbit"),
     "DEBRID_API_KEY": Field("DEBRID_API_KEY", "secret", "", "qbit"),  # Real-Debrid oder TorBox
     "TORRENT_COMPLETE_ROOT": Field("TORRENT_COMPLETE_ROOT", "path", "/torrent-complete", "qbit"),
+    # Fertige Torrents weiter verteilen (private Tracker); ABW lässt Torrent und Ordner dann dem Download-Programm
+    "TORRENT_SEED": Field("ABW_TORRENT_SEED", "bool", "0", "qbit"),
     "NTFY_URL": Field("NTFY_URL", "url", "", "notify"),
     "NTFY_TOPIC": Field("NTFY_TOPIC", "str", "", "notify"),
     "NTFY_TOKEN": Field("NTFY_TOKEN", "secret", "", "notify"),

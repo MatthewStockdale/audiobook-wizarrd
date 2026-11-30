@@ -6,7 +6,7 @@ COPY frontend/ ./
 RUN npx vite build
 
 FROM python:3.13-slim
-LABEL org.opencontainers.image.title="AudioBook Wizarrd" org.opencontainers.image.version="0.10.25"
+LABEL org.opencontainers.image.title="AudioBook Wizarrd" org.opencontainers.image.version="0.10.28"
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt backend/requirements-whisper.txt ./
@@ -21,6 +21,7 @@ COPY backend/abw ./abw
 COPY --from=ui /ui/dist ./static
 ENV ABW_STATIC_DIR=/app/static ABW_DATA_DIR=/data PYTHONUNBUFFERED=1
 COPY docker-entrypoint.sh /usr/local/bin/abw-entrypoint
+COPY abw-admin.sh /usr/local/bin/abw-admin
 EXPOSE 8790
 ENTRYPOINT ["abw-entrypoint"]
 CMD ["uvicorn", "abw.api:app", "--host", "0.0.0.0", "--port", "8790"]

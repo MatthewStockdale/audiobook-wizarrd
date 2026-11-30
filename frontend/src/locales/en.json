@@ -901,6 +901,8 @@
  "Schwache Tonqualität": "Low audio quality",
  "Schwelle": "Threshold",
  "Schütteln verlängert": "Shake to extend",
+ "Timer wiederholen": "Repeat timer",
+ "Bis 30 Minuten nach dem Stopp startet Weiterhören, auch per Kopfhörer, denselben Timer neu": "Resume within 30 minutes after it stopped, e.g. with a tap on your earbuds, and the same timer starts again",
  "Seite mit App, Anmeldung und QR-Codes für neue Mitglieder": "Page with app, sign-in and QR codes for new members",
  "Seite nicht gefunden": "Page not found",
  "Sendet…": "Sending…",
@@ -1704,5 +1706,7 @@
  "Springen, Schlaftimer, nächstes Buch": "Skipping, sleep timer, next book",
  "Was du bekommst, Push und Geräte": "What you receive, push and devices",
  "Was du unter Entdecken hinzufügst, ist gleich markiert: Du bekommst Meldungen zu neuen Bänden und siehst es im Kalender.": "Whatever you add under Discover is followed right away: you get notified about new volumes and see it in the calendar.",
- "Benutzer & Einladungen": "Users & invitations"
+ "Benutzer & Einladungen": "Users & invitations",
+ "Hardlinks statt Kopien, wenn Downloads und Bibliothek auf derselben Platte liegen": "Use hard links instead of copies when downloads and library are on the same disk",
+ "Fertige Torrents weiter seeden (private Tracker). Torrent und Ordner entfernt dann das Download-Programm": "Keep seeding finished torrents (private trackers). The download client then removes the torrent and its folder"
 }

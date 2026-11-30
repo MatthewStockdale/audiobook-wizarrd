@@ -3,7 +3,7 @@
  ", {0} Wochen-Zusammenfassungen": ", {0} weekly digests",
  "ABW darf Bücher in die Bibliothek legen": "ABW may import books into the library",
  "ABW darf hier nicht schreiben": "ABW is not allowed to write here",
- "ABW ist von aussen erst erreichbar, wenn ein Passwort gesetzt ist. Lege es im Heimnetz oder über Tailscale unter Einstellungen fest.": "ABW is only accessible from outside the network once a password has been set. Set it in Settings, either on your home network or via Tailscale.",
+ "ABW ist von aussen erst erreichbar, wenn ein Passwort gesetzt ist. Lege es im Heimnetz oder über Tailscale unter Einstellungen fest, oder auf dem Server mit «docker exec -it audiobook-wizarrd abw-admin create <Name>».": "ABW is only accessible from outside the network once a password has been set. Set it in Settings on your home network or via Tailscale, or on the server with \"docker exec -it audiobook-wizarrd abw-admin create <name>\".",
  "API-Schlüssel ungültig.": "Invalid API key.",
  "Abgebrochen: {0} Stunden ohne Fortschritt bei {1} %": "Aborted: {0} hours with no progress at {1}%",
  "Ablage in die Bibliothek": "Import into the library",

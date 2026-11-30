@@ -2,6 +2,8 @@ package app.audiobookwizarrd;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -30,5 +32,13 @@ public class PlayerPrefsTest {
         assertEquals(5_000, PlayerPrefs.rewindMs(2 * MIN));
         assertEquals(15_000, PlayerPrefs.rewindMs(20 * MIN));
         assertEquals(30_000, PlayerPrefs.rewindMs(2 * 60 * MIN));
+    }
+    @Test public void timerWiederholen() {
+        PlayerPrefs.Settings s = new PlayerPrefs.Settings();
+        assertTrue(PlayerPrefs.repeatSleep(s, 1_000, 1_000 + 10 * MIN));
+        assertFalse(PlayerPrefs.repeatSleep(s, 1_000, 1_000 + 31 * MIN));
+        assertFalse(PlayerPrefs.repeatSleep(s, 0, 10 * MIN));  // Timer nicht selbst abgelaufen
+        s.repeat = false;
+        assertFalse(PlayerPrefs.repeatSleep(s, 1_000, 1_000 + MIN));
     }
 }

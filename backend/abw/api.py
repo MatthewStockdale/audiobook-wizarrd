@@ -30,6 +30,11 @@ def startup() -> None:
                            "'mkdir -p data && sudo chown 1000:1000 data'.")
     db.init()
     config.reload(db.conn())  # in der Oberfläche gespeicherte Einstellungen
+    try:
+        if name := auth.admin_from_env():
+            print(f"ABW: administrator '{name}' created from ABW_ADMIN_USER", flush=True)
+    except ValueError as e:
+        print(f"ABW: no administrator created from ABW_ADMIN_USER: {i18n.tr(str(e), 'en')}", flush=True)
     if db.setting("setup_done") != "1" and setup_complete():
         db.set_setting("setup_done", "1")  # schon eingerichtete Installation (aus .env): kein Wizard
     if os.environ.get("ABW_NO_TASKS") != "1":
@@ -397,7 +402,7 @@ def refresh(sid: int):
 # Ist ein Passwort gesetzt, verlangt jede Schnittstelle ausser /api/auth/ eine gültige Sitzung (auch die Cover).
 
 LOCAL_HOST = re.compile(r"^(localhost|\[[0-9a-f:]+\]|\d{1,3}(\.\d{1,3}){3}|[a-z0-9-]+|.+\.(ts\.net|local|lan|home|fritz\.box))(:\d+)?$", re.I)
-NO_PASSWORD = "ABW ist von aussen erst erreichbar, wenn ein Passwort gesetzt ist. Lege es im Heimnetz oder über Tailscale unter Einstellungen fest."
+NO_PASSWORD = "ABW ist von aussen erst erreichbar, wenn ein Passwort gesetzt ist. Lege es im Heimnetz oder über Tailscale unter Einstellungen fest, oder auf dem Server mit «docker exec -it audiobook-wizarrd abw-admin create <Name>»."
 
 
 def external(request: Request) -> bool:

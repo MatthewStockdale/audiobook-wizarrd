@@ -240,7 +240,8 @@ def status(rows: list[dict]) -> dict[int, dict]:
             if t.get("state") == "moving":  # übernommener Torrent: Dateien wandern noch in den neuen Ordner
                 out[r["id"]] = {"state": "downloading", "progress": t.get("progress", 0)}
             elif t.get("progress", 0) >= 1:
-                q.stop(t["hash"])
+                if not config.TORRENT_SEED:
+                    q.stop(t["hash"])
                 out[r["id"]] = {"state": "arrived", "progress": 1.0}
             elif t.get("state") in ("metaDL", "forcedMetaDL") and age_min > META_TIMEOUT_MIN:
                 q.remove(t["hash"], True, r["marker"])
@@ -271,7 +272,8 @@ def status_generic(rows: list[dict], client) -> dict[int, dict]:
         if t["state"] == "moving":
             out[r["id"]] = {"state": "downloading", "progress": t.get("progress", 0)}
         elif t["state"] == "done":
-            client.stop(r["client_id"])
+            if not config.TORRENT_SEED:
+                client.stop(r["client_id"])
             out[r["id"]] = {"state": "arrived", "progress": 1.0}
         elif t["state"] == "meta" and age_min > META_TIMEOUT_MIN:
             client.remove(r["client_id"], True)
@@ -286,6 +288,24 @@ def status_generic(rows: list[dict], client) -> dict[int, dict]:
         else:
             out[r["id"]] = {"state": "downloading" if t.get("progress", 0) > 0 else "queued", "progress": t.get("progress", 0)}
     return out
+
+
+def seeding(marker: str) -> bool:
+    """Verteilt der Download-Client diesen Torrent noch weiter (Einstellung TORRENT_SEED)? Dann gehören Torrent und Ordner
+    ihm: ABW räumt erst auf, wenn der Torrent dort entfernt ist. Im Zweifel (Client nicht erreichbar) ja."""
+    from . import db, dlclients
+    if not config.TORRENT_SEED:
+        return False
+    try:
+        if dlclients.torrent_client() != "qbittorrent":
+            c = db.conn()
+            row = c.execute("SELECT client_id FROM download WHERE marker=? AND source='audiobookbay'", (marker,)).fetchone() or \
+                c.execute("SELECT client_id FROM ebook_job WHERE marker=?", (marker,)).fetchone()
+            return bool(row and row["client_id"] and dlclients.torrent().get(row["client_id"], marker))
+        with Qbit() as q:
+            return q.by_tag(marker) is not None
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def forget(marker: str) -> None:
