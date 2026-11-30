@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownToLine, BarChart3, Bell, CalendarDays, ClipboardCheck, Compass, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
-  PenLine, Plug, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, WandSparkles, Wrench, type LucideIcon, Languages } from 'lucide-react'
+  PenLine, Plug, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
@@ -32,6 +32,7 @@ import { SetupWizard, type SetupState } from './SetupWizard'
 import { MeContext, useAdmin, useMe, type Me } from './session'
 import { Count, DialogHost, Empty, tabClass } from './ui'
 import { setUiLang, t, uiLang } from './i18n'
+import { Logo } from './Logo'
 
 type CountKey = 'review' | 'ratings' | 'notes'
 type Counts = Record<CountKey, number> & { reviewUsers: number }
@@ -174,7 +175,7 @@ function Shell() {
       <header className="z-30 shrink-0 border-b border-line bg-bg/90 backdrop-blur lg:sticky lg:top-0">
         <div className="flex h-[60px] items-center gap-2 px-4 sm:px-6">
           <NavLink to="/" className="mr-2 flex shrink-0 items-center gap-2.5" aria-label={t('AudioBook Wizarrd, zur Serienübersicht')}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-strong text-on-accent"><WandSparkles size={19} aria-hidden /></span>
+            <Logo size={38} />
             <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight">{t('AudioBook Wizarrd')}</span>
           </NavLink>
           <div className="flex-1" />

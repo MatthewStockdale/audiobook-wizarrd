@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Loader2, LogIn, WandSparkles } from 'lucide-react'
+import { Loader2, LogIn } from 'lucide-react'
 import { api } from '../api'
 import { Button } from '../ui'
 import { t } from '../i18n'
+import { Logo } from '../Logo'
 
 const field = 'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm'
 
@@ -22,7 +23,7 @@ export default function LoginPage({ onDone }: { onDone: () => void }) {
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6">
         <div className="mb-5 flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-strong text-on-accent"><WandSparkles size={20} aria-hidden /></span>
+          <Logo size={44} />
           <h1 className="font-[family-name:var(--font-display)] text-xl font-bold tracking-tight">{t('AudioBook Wizarrd')}</h1>
         </div>
         <label htmlFor="login-user" className="mb-1 block text-sm font-semibold">{t('Benutzername')}</label>

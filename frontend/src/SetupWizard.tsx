@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Check, KeyRound, Wand2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, KeyRound } from 'lucide-react'
 import { api, useData } from './api'
 import { Button } from './ui'
 import { GROUPS, GroupForm, type CfgView } from './Connections'
 import { t } from './i18n'
+import { Logo } from './Logo'
 
 export interface SetupState { needed: boolean; abs_ok: boolean; auth: boolean; auto_on: boolean }
 
@@ -58,7 +59,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
       <div className="mb-6 flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-strong text-on-accent"><Wand2 size={20} aria-hidden /></span>
+        <Logo size={44} />
         <div>
           <h1 className="font-display text-2xl font-semibold">{t('AudioBook Wizarrd einrichten')}</h1>
           <p className="text-sm text-muted">{t('Schritt')}{' '}{i + 1} {t('von')}{' '}{steps.length}</p>

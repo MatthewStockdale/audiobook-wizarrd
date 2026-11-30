@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { BellRing, Check, Copy, Download, Loader2, LogIn, WandSparkles } from 'lucide-react'
+import { BellRing, Check, Copy, Download, Loader2, LogIn } from 'lucide-react'
 import { api } from './api'
 import { Button } from './ui'
 import { APP_APK, APP_RELEASES, Step } from './Invite'
 import LoginPage from './pages/LoginPage'
 import { t } from './i18n'
+import { Logo } from './Logo'
 
 interface AuthState { enabled: boolean; authenticated: boolean; user: string | null }
 interface AppCode { code: string; user: string | null; seconds: number }
@@ -53,7 +54,7 @@ export function AppGuidePage() {
   )
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-4 py-8 sm:py-12">
-      <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-strong text-on-accent"><WandSparkles size={28} aria-hidden /></span>
+      <span className="mb-5 block"><Logo size={64} /></span>
       <h1 className="mb-2 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight">{t('AudioBook Wizarrd aufs Handy')}</h1>
       <p className="mb-5 text-muted">{t('Drei Schritte, etwa zwei Minuten. Danach hörst du mit Sperrbildschirm, offline und mit Benachrichtigungen.')}</p>
       {inApp && <p role="status" className="mb-5 rounded-xl border border-line bg-surface p-4 text-sm">{t('Du bist schon in der App. Diese Seite ist zum Weitergeben gedacht: Schick den Link an alle, die die App einrichten möchten.')}</p>}

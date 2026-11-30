@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Loader2, Trash2, UserPlus, WandSparkles } from 'lucide-react'
+import { Check, Copy, Loader2, Trash2, UserPlus } from 'lucide-react'
 import { api, fmtDate, useData } from './api'
 import { Button, ErrorBox, ask } from './ui'
 import { t } from './i18n'
+import { Logo } from './Logo'
 
 interface Invite { code: string; name: string; expires: string; abw: string; abs: string }
 interface Row { code: string; name: string; created: string; expires: string; opened: string | null; expired: boolean }
@@ -43,7 +44,7 @@ export function InvitePage({ code }: { code: string }) {
   return (
     <main className="mx-auto min-h-dvh max-w-2xl px-4 py-8 sm:py-12">
       <div className="mb-6 flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-strong text-on-accent"><WandSparkles size={20} aria-hidden /></span>
+        <Logo size={44} />
         <span className="font-[family-name:var(--font-display)] text-xl font-bold">{t('AudioBook Wizarrd')}</span>
       </div>
       {err ? <ErrorBox message={err} plain /> : !inv ? <Loader2 className="animate-spin" aria-label={t('Lädt')} /> : (

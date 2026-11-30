@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application android:label="AudioBook Wizarrd" android:theme="@android:style/Theme.Material.NoActionBar"
-        android:usesCleartextTraffic="true" android:icon="@drawable/icon" android:allowBackup="false">
+        android:usesCleartextTraffic="true" android:icon="@mipmap/ic_launcher" android:allowBackup="false">
         <service android:name=".PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />
