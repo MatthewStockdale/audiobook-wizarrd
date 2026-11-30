@@ -8,7 +8,7 @@ from functools import lru_cache
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
@@ -523,6 +523,29 @@ def auth_login(body: Login, request: Request, response: Response):
         raise HTTPException(503, str(exc))
     _set_cookie(request, response, token)
     return {"ok": True}
+
+
+@app.post("/api/auth/app-code")
+def auth_app_code(request: Request):
+    """Einmal-Code für «In der App anmelden» auf der Anleitungsseite (nur angemeldet, nur mit Benutzerkonten)."""
+    u = me(request)
+    if not auth.enabled():
+        raise HTTPException(409, "ABW läuft ohne Anmeldung. Gib in der App nur die Serveradresse ein.")
+    if not u:
+        raise HTTPException(401, "Bitte anmelden.")
+    return {"code": auth.app_code(u["id"]), "user": u["name"], "seconds": auth.APP_CODE_SECONDS}
+
+
+@app.get("/api/auth/app-login")
+def auth_app_login(request: Request, code: str = ""):
+    """Die App öffnet diese Adresse nach der Rückfrage: Code gegen Sitzung, dann weiter zur Oberfläche."""
+    try:
+        token = auth.redeem_app_code(code, _ip(request), request.headers.get("user-agent", ""))
+    except (PermissionError, ValueError):
+        return RedirectResponse("/?app-login=failed", status_code=303)
+    response = RedirectResponse("/", status_code=303)
+    _set_cookie(request, response, token)
+    return response
 
 
 @app.post("/api/auth/logout")

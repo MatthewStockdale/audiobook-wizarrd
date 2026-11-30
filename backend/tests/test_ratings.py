@@ -158,3 +158,21 @@ def test_meldung_nach_dem_fertighoeren(monkeypatch):
     assert [(r["kind"], r["link"]) for r in n] == [("rate", f"/bewertungen?buch={ids[2]}")]
     assert ratings.remind_finished(c, 1, {ids[0], ids[1]}) == 0  # nur einmal
     assert ratings.remind_finished(c, 1, set()) == 0  # erster Abgleich: nichts
+
+
+def test_topliste_je_tag_zeigt_serien_ab_70_prozent(monkeypatch):
+    c, eid, ids = _setup()
+    single = c.execute("INSERT INTO book(lang, title, asin, owned) VALUES('en','Einzel','B0EINZEL01',1)").lastrowid
+    c.execute("INSERT INTO user_progress VALUES(1,?,1,1,'2026-11-19T00:00:00+00:00')", (single,))
+    ratings.set_rating(1, ids[0], 5)
+    ratings.set_rating(1, ids[1], 3)
+    ratings.set_rating(1, single, 4)
+    # LitRPG bei allen drei Bänden, Isekai nur bei einem von drei (33 %), Einzelbuch nur Isekai
+    known = {"B0SERIE001": {"LitRPG", "Isekai"}, "B0SERIE002": {"LitRPG"}, "B0SERIE003": {"LitRPG"}, "B0EINZEL01": {"Isekai"}}
+    monkeypatch.setattr(tags, "of_books", lambda lang, asins: {a: known[a] for a in asins if a in known})
+    res = {r["tag"]: r for r in ratings.top_by_tag(1)}
+    lit = res["LitRPG"]["entries"]
+    assert [(e["kind"], e["title"], e["stars"], e["rated"], e["volumes"]) for e in lit] == [("series", "Serie", 4, 2, 3)]
+    assert res["LitRPG"]["books"] == 2 and res["LitRPG"]["average"] == 4
+    assert [e["kind"] for e in res["Isekai"]["entries"]] == ["book"]
+    assert "Ohne Tag" not in res

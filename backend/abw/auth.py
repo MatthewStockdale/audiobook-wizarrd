@@ -250,6 +250,32 @@ def login(name: str, password: str, ip: str, agent: str = "") -> str:
     return open_session(row["id"], agent)
 
 
+APP_CODE_SECONDS = 600  # so lange gilt der Code für «In der App anmelden»
+
+
+def app_code(user_id: int) -> str:
+    """Einmal-Code, mit dem sich die Android-App als dieser Benutzer anmeldet (Knopf auf der Anleitungsseite)."""
+    code = secrets.token_urlsafe(24)
+    c = db.conn()
+    c.execute("DELETE FROM user_token WHERE kind='applogin' AND created < ?", (_stamp(-APP_CODE_SECONDS),))
+    c.execute("INSERT INTO user_token(user_id, kind, token_hash, created) VALUES(?,?,?,?)", (user_id, "applogin", _digest(code), _stamp()))
+    return code
+
+
+def redeem_app_code(code: str | None, ip: str, agent: str = "") -> str:
+    """Code gegen eine Sitzung tauschen; gilt nur einmal und nur kurz. PermissionError bei Sperre, ValueError bei ungültigem Code."""
+    if blocked(ip):
+        raise PermissionError("Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.")
+    c = db.conn()
+    row = c.execute("SELECT id, user_id FROM user_token WHERE kind='applogin' AND token_hash=? AND created >= ?",
+                    (_digest(code or ""), _stamp(-APP_CODE_SECONDS))).fetchone()
+    if not row or not get(row["user_id"]):
+        fail(ip)
+        raise ValueError("Der Anmelde-Link ist abgelaufen oder wurde schon benutzt.")
+    c.execute("DELETE FROM user_token WHERE id=?", (row["id"],))
+    return open_session(row["user_id"], agent)
+
+
 def session_user(token: str | None) -> dict | None:
     """Der angemeldete Benutzer zu einem Sitzungsschlüssel."""
     if not token:
@@ -270,9 +296,9 @@ def logout(token: str | None) -> None:
 
 # ---------- Kalender-Abo und API-Schlüssel ----------
 
-def _stamp() -> str:
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def _stamp(offset: float = 0) -> str:
+    from datetime import timedelta
+    return (datetime.now(timezone.utc) + timedelta(seconds=offset)).isoformat(timespec="seconds")
 
 
 def feed_token(user_id: int, renew: bool = False) -> str:

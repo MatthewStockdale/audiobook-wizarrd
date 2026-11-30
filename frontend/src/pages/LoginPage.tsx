@@ -11,7 +11,8 @@ export default function LoginPage({ onDone }: { onDone: () => void }) {
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(new URLSearchParams(window.location.search).get('app-login') === 'failed'
+    ? t('Der Anmelde-Link für die App ist abgelaufen oder wurde schon benutzt. Melde dich hier an, oder tippe auf der Anleitungsseite noch einmal auf den Knopf.') : null)
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault(); setBusy(true); setError(null)
     try { await api('/auth/login', { method: 'POST', body: JSON.stringify({ user, password }) }); onDone() }

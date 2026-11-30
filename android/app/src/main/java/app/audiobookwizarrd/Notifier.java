@@ -161,6 +161,17 @@ final class Notifier {
         ((JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE)).schedule(job);
     }
 
+    private static volatile long lastPoll;
+
+    /** Beim Öffnen der App gleich abholen: Android verschiebt den geplanten Job nachts oft um Stunden. */
+    static void pollSoon(Context context) {
+        long now = System.currentTimeMillis();
+        if (now - lastPoll < 60_000 || !prefs(context).getBoolean("on", false)) return;
+        lastPoll = now;
+        Context c = context.getApplicationContext();
+        new Thread(() -> poll(c)).start();
+    }
+
     /** Neue Meldungen holen und anzeigen. Läuft im Hintergrund-Thread. */
     static void poll(Context context) {
         Context c = context.getApplicationContext();

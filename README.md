@@ -8,7 +8,7 @@ listening app on top.
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.10.16-8b74ff)
+![Version](https://img.shields.io/badge/version-0.10.18-8b74ff)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
@@ -328,6 +328,10 @@ off by default. Set `ABW_WHISPER=1` in `.env` and rebuild. Without it, the check
    (Android 8 or newer; allow installing from your browser once).
 2. Enter the address of your ABW server on first start and sign in.
 3. Answer the two offline questions (network, storage limit) – or skip them and listen by streaming only.
+
+**Setting it up for someone else?** Send them `https://<your-abw>/app`: a phone-friendly guide with the download, the Android
+install prompt and a **one-tap sign-in** button. When they are signed in in the browser, the button opens the app with server and
+account already filled in (a one-time code, valid for 10 minutes; the app asks for confirmation first). Needs app 2.12 or newer.
 
 From then on the app updates itself from the releases (*Settings → App*). The interface comes from your server, so most new features
 arrive with a server update, without a new APK. For listening away from home, ABW needs to be reachable over **HTTPS**; plain HTTP is

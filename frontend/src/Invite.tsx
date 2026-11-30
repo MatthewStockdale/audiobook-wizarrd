@@ -8,11 +8,13 @@ interface Invite { code: string; name: string; expires: string; abw: string; abs
 interface Row { code: string; name: string; created: string; expires: string; opened: string | null; expired: boolean }
 
 /** Releases der Android-App (Tags «app-v…»), die App aktualisiert sich danach selbst */
-const APP_RELEASES = 'https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=Android-App&expanded=true'
+export const APP_RELEASES = 'https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases?q=Android-App&expanded=true'
+/** Jedes App-Release trägt die APK zusätzlich unter diesem festen Namen, so zeigt der Link immer auf die neueste. */
+export const APP_APK = 'https://github.com/moritzfrey95-beep/audiobook-wizarrd/releases/latest/download/AudioBook-Wizarrd.apk'
 
 const link = (code: string) => `${window.location.origin}/einladung/${code}`
 
-function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+export function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <li className="rounded-2xl border border-line bg-surface p-5">
       <h2 className="mb-2 flex items-center gap-3 text-lg font-semibold">
@@ -51,7 +53,7 @@ export function InvitePage({ code }: { code: string }) {
           <ol className="space-y-4">
             <Step n={1} title={t('App installieren')}>
               <p>{t('Gehört wird in der App AudioBook Wizarrd: Sie weiss, welcher Band als Nächstes kommt, fragt nach dem Buchende nach deiner Bewertung und lädt Bücher für unterwegs aufs Handy.')}</p>
-              <p><a className="font-semibold text-accent hover:underline" href={APP_RELEASES}>{t('Android: App herunterladen (GitHub)')}</a></p>
+              <p><a className="font-semibold text-accent hover:underline" href={APP_APK}>{t('Android: App herunterladen (GitHub)')}</a> · <a className="text-accent hover:underline" href="/app">{t('Anleitung')}</a></p>
               <p>{t('Beim ersten Öffnen fragt Android, ob die Installation erlaubt ist. Danach aktualisiert sich die App selbst.')}</p>
               <p>{t('iPhone: Es gibt keine eigene App. Öffne die Adresse aus Schritt 2 in Safari und wähle «Zum Home-Bildschirm», dann spielt der Player wie eine App.')}</p>
             </Step>
@@ -98,6 +100,10 @@ export function InvitesPanel() {
       <p className="mb-3 text-sm text-muted">
         {t('Eine Einladung ist eine Seite mit drei Schritten (App, Anmelden, Hören und Wünsche) und QR-Codes. Sie legt kein Konto an: Das Konto legst du in Audiobookshelf an und übernimmst es oben. Gültig 30 Tage.')}
         {!data.abw && <> {t('Tipp: Unter Verbindungen die öffentliche Adresse von ABW eintragen, sonst fehlt der QR-Code dafür.')}</>}
+      </p>
+      <p className="mb-3 text-sm text-muted">
+        {t('Wer schon ein Konto hat und nur die App braucht, bekommt die Anleitung mit Ein-Tipp-Anmeldung:')}{' '}
+        <a href="/app" className="font-mono text-accent hover:underline">{window.location.origin}/app</a>
       </p>
       <form className="flex max-w-md gap-2" onSubmit={e => { e.preventDefault(); if (name.trim()) add() }}>
         <input value={name} onChange={e => setName(e.target.value)} placeholder={t('Name, z. B. Oma')} aria-label={t('Name der eingeladenen Person')}

@@ -92,32 +92,76 @@ def clear(user_id: int, book_id: int) -> None:
     db.conn().execute("DELETE FROM rating WHERE user_id=? AND book_id=?", (user_id, book_id))
 
 
+SERIES_SHARE = 0.7  # so viele Bände einer Serie müssen ein Tag tragen, damit die Serie darunter erscheint
+
+
 def top_by_tag(user_id: int) -> list[dict]:
-    """Meine Topliste je Tag: bewertete Bücher je Tag, beste zuerst. Tags aus Audible (Titel, Kategorie, Beschreibung)."""
+    """Meine Topliste je Tag: bewertete Serien und Einzelbücher je Tag, beste zuerst. Tags aus Audible (Titel, Kategorie,
+    Beschreibung) und Goodreads. Eine Serie steht unter einem Tag, wenn mindestens 70 % ihrer Bände im Bestand (mit
+    bekannten Tags) es tragen; ihre Sterne sind der Schnitt der bewerteten Bände."""
     books = [b for b in mine(user_id) if b["stars"]]
-    by_lang = defaultdict(list)
+    series_books: dict[int, list] = defaultdict(list)
+    eids = sorted({b["edition_id"] for b in books if b["edition_id"]})
+    c = db.conn()
+    for i in range(0, len(eids), 500):
+        part = eids[i:i + 500]
+        for r in c.execute(f"SELECT id, edition_id, lang, asin, title, seq, cover_url, abs_item_id FROM book WHERE edition_id IN ({','.join('?' * len(part))})", part):
+            series_books[r["edition_id"]].append(r)
+    by_lang = defaultdict(set)
     for b in books:
         if b["asin"] and audible.ASIN_OK.match(b["asin"]):
-            by_lang[b["lang"]].append(b["asin"])
+            by_lang[b["lang"]].add(b["asin"])
+    for rows in series_books.values():
+        for r in rows:
+            if r["asin"] and audible.ASIN_OK.match(r["asin"]):
+                by_lang[r["lang"]].add(r["asin"])
     found: dict[tuple[str, str], set[str]] = {}
     for lang, asins in by_lang.items():
-        for a, t in tags.of_books(lang, asins).items():
+        for a, t in tags.of_books(lang, sorted(asins)).items():
             found[(lang, a)] = t
-    out: dict[str, list[dict]] = defaultdict(list)
+    entries = []  # (Tags, Eintrag)
+    singles = [b for b in books if not b["edition_id"]]
+    for b in singles:
+        entries.append((found.get((b["lang"], b["asin"]), set()), {"kind": "book", "stars_list": [b["stars"]], **b}))
+    rated_by_edition: dict[int, list] = defaultdict(list)
     for b in books:
-        for t in found.get((b["lang"], b["asin"]), set()):
-            out[t].append(b)
-    res = []
-    for t, lst in out.items():
-        lst.sort(key=lambda b: (-b["stars"], b["rated_at"]))
-        res.append({"tag": t, "generic": t in tags.GENERIC, "count": len(lst),
-                    "average": round(sum(b["stars"] for b in lst) / len(lst), 2), "books": lst})
+        if b["edition_id"]:
+            rated_by_edition[b["edition_id"]].append(b)
+    for eid, rated in rated_by_edition.items():
+        rated.sort(key=lambda b: (b["seq"] is None, b["seq"] or 0))
+        known = [found[(r["lang"], r["asin"])] for r in series_books.get(eid, []) if found.get((r["lang"], r["asin"]))]
+        if not known:  # Bände ohne ASIN: dann zählen die bewerteten
+            known = [found[(b["lang"], b["asin"])] for b in rated if found.get((b["lang"], b["asin"]))]
+        share: dict[str, int] = defaultdict(int)
+        for t in known:
+            for x in t:
+                share[x] += 1
+        series_tags = {x for x, n in share.items() if n >= SERIES_SHARE * len(known)}
+        stars = [b["stars"] for b in rated]
+        first = rated[0]
+        entries.append((series_tags, {"kind": "series", "id": f"e{eid}", "edition_id": eid, "series_id": first["series_id"],
+                                      "title": first["series"] or first["title"], "series": first["series"], "author": first["author"],
+                                      "cover": first["cover"], "lang": first["lang"], "rated": len(rated),
+                                      "volumes": len(series_books.get(eid, [])) or len(rated),
+                                      "stars": round(sum(stars) / len(stars), 2), "stars_list": stars,
+                                      "rated_at": max(b["rated_at"] for b in rated)}))
+    out: dict[str, list[dict]] = defaultdict(list)
+    for tg, e in entries:
+        for t in tg:
+            out[t].append(e)
+
+    def group(t: str, lst: list[dict], generic: bool) -> dict:
+        lst.sort(key=lambda e: (-e["stars"], -len(e["stars_list"]), e["rated_at"]))
+        stars = [s for e in lst for s in e["stars_list"]]
+        return {"tag": t, "generic": generic, "count": len(lst), "series": sum(e["kind"] == "series" for e in lst),
+                "books": sum(len(e["stars_list"]) for e in lst), "average": round(sum(stars) / len(stars), 2),
+                "entries": [{k: v for k, v in e.items() if k != "stars_list"} for e in lst]}
+    res = [group(t, lst, t in tags.GENERIC) for t, lst in out.items()]
     # Unterarten vor den allgemeinen Tags, dann nach Anzahl
     res.sort(key=lambda r: (r["generic"], -r["count"], -r["average"]))
-    untagged = [b for b in books if not found.get((b["lang"], b["asin"]))]
+    untagged = [e for tg, e in entries if not tg]
     if untagged:
-        res.append({"tag": "Ohne Tag", "generic": True, "count": len(untagged),
-                    "average": round(sum(b["stars"] for b in untagged) / len(untagged), 2), "books": untagged})
+        res.append(group("Ohne Tag", untagged, True))
     return res
 
 

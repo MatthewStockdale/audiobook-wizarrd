@@ -153,6 +153,32 @@ public class MainActivity extends Activity {
         openPath = notificationPath(getIntent());
         String saved = savedServer();
         if (saved == null) promptForServer(); else loadServer(saved);
+        askLogin(getIntent());
+    }
+
+    /** Link «In der App anmelden»: erst nachfragen (ein fremder Link könnte auf einen anderen Server zeigen), dann den
+     *  Einmal-Code beim Server gegen eine Sitzung tauschen. Ohne Code wird nur die Adresse übernommen. */
+    private void askLogin(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return;
+        AppLogin login = AppLogin.parse(intent.getDataString());
+        intent.setData(null);  // nicht noch einmal nach dem Drehen oder Zurückkehren
+        if (login == null || normalize(login.server) == null) { toast("Dieser Anmelde-Link ist ungültig"); return; }
+        String host = Uri.parse(login.server).getHost();
+        StringBuilder msg = new StringBuilder("Server: ").append(login.server);
+        if (login.code != null) msg.append("\nKonto: ").append(login.user == null ? "aus dem Link" : login.user);
+        if (origin != null && !origin.equals(login.server)) msg.append("\n\nDie App wechselt dabei von ").append(Uri.parse(origin).getHost()).append(".");
+        msg.append("\n\nBestätige nur, wenn du den Knopf gerade selbst auf deiner ABW-Seite gedrückt hast.");
+        new AlertDialog.Builder(this)
+            .setTitle(login.code != null ? "Bei " + host + " anmelden?" : "Server " + host + " verwenden?")
+            .setMessage(msg.toString())
+            .setPositiveButton(login.code != null ? "Anmelden" : "Verwenden", (d, w) -> {
+                closeSetup();
+                if (login.code != null) openPath = "/api/auth/app-login?code=" + login.code;
+                loadServer(login.server);
+            })
+            .setNegativeButton("Abbrechen", (d, w) -> { if (origin == null) promptForServer(); })
+            .setCancelable(false)
+            .show();
     }
 
     private static String notificationPath(Intent intent) {
@@ -165,6 +191,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         String path = notificationPath(intent);
         if (path != null && origin != null && setup == null) web.loadUrl(origin + path);
+        askLogin(intent);
     }
 
     /** Benachrichtigungen ein: ab Android 13 zuerst die Erlaubnis holen. */
@@ -499,6 +526,7 @@ public class MainActivity extends Activity {
         super.onResume();
         syncOffline(false);
         Notifier.ensureScheduled(this);
+        Notifier.pollSoon(this);
         if (pendingUpdate != null && getPackageManager().canRequestPackageInstalls()) startUpdate(pendingUpdate);
         else if (origin != null) checkUpdate(false);
     }

@@ -11,7 +11,8 @@ interface RBook {
   series: string | null; series_id: number | null; edition_id: number | null; finished_at?: string; stars?: number | null; rated_at?: string
 }
 interface Group { key: string; edition_id: number | null; series_id: number | null; series: string | null; last: string; books: RBook[] }
-interface TagTop { tag: string; generic: boolean; count: number; average: number; books: RBook[] }
+interface TagEntry extends Omit<RBook, 'id'> { id: number | string; kind: 'book' | 'series'; stars: number; rated?: number; volumes?: number }
+interface TagTop { tag: string; generic: boolean; count: number; series: number; books: number; average: number; entries: TagEntry[] }
 
 type Tab = 'open' | 'mine' | 'tags'
 
@@ -127,7 +128,7 @@ function TagsTab() {
   if (!data?.length) return <Empty title={t('Noch keine Topliste')} text={t('Bewerte zuerst ein paar Bücher unter «Hören», «Bewerten». Die Topliste ordnet sie nach Unterart (LitRPG, Cultivation, Isekai …).')} />
   return (
     <>
-      <p className="mb-4 text-sm text-muted">{t('Deine bewerteten Bücher je Unterart, beste zuerst. Die Unterarten erkennt ABW aus Titel, Audible-Kategorie und Beschreibung sowie den Leser-Genres von Goodreads; ein Buch kann in mehreren stehen.')}</p>
+      <p className="mb-4 text-sm text-muted">{t('Deine bewerteten Serien und Einzelbücher je Unterart, beste zuerst. Die Unterarten erkennt ABW aus Titel, Audible-Kategorie und Beschreibung sowie den Leser-Genres von Goodreads. Eine Serie steht unter einer Unterart, wenn etwa 70 % ihrer Bände sie tragen; ihre Sterne sind der Schnitt deiner bewerteten Bände.')}</p>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {data.map(tx => {
           const all = open.has(tx.tag)
@@ -135,25 +136,38 @@ function TagsTab() {
             <section key={tx.tag} className="overflow-hidden rounded-xl border border-line bg-surface">
               <header className="flex items-baseline justify-between gap-2 border-b border-line bg-surface-2 px-4 py-2">
                 <h2 className={`font-semibold ${tx.generic ? 'text-muted' : ''}`}>{tx.tag}</h2>
-                <span className="text-xs text-muted tabular">{tx.count} {tx.count === 1 ? t('Buch') : t('Bücher')} · Ø {tx.average.toLocaleString(locale())} ★</span>
+                <span className="text-xs text-muted tabular">{[tx.series && (tx.series === 1 ? t('1 Serie') : t('{{v0}} Serien', { v0: tx.series })), tx.count - tx.series && (tx.count - tx.series === 1 ? t('1 Buch') : t('{{v0}} Bücher', { v0: tx.count - tx.series }))].filter(Boolean).join(' · ')} · Ø {tx.average.toLocaleString(locale())} ★</span>
               </header>
               <ol>
-                {(all ? tx.books : tx.books.slice(0, 5)).map((b, i) => (
-                  <li key={b.id} className="flex items-center gap-3 border-t border-line px-4 py-2 first:border-t-0">
-                    <span className="w-5 text-right text-sm text-faint tabular">{i + 1}</span>
-                    <Cover src={b.cover} alt={b.title} className="w-9 shrink-0 rounded" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm">{b.title}</p>
-                      {b.series && <p className="truncate text-xs text-faint">{b.series}{b.sequence ? t(', Band {{v0}}', { v0: b.sequence }) : ''}</p>}
-                    </div>
-                    <span className="shrink-0 text-sm" style={{ color: 'var(--warn)' }} aria-label={t('{{v0}} Sterne', { v0: b.stars })}>{'★'.repeat(b.stars ?? 0)}</span>
-                  </li>
-                ))}
+                {(all ? tx.entries : tx.entries.slice(0, 5)).map((e, i) => {
+                  const inner = (
+                    <>
+                      <span className="w-5 text-right text-sm text-faint tabular">{i + 1}</span>
+                      <Cover src={e.cover} alt={e.title} className="w-9 shrink-0 rounded" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm">{e.title}</p>
+                        {e.kind === 'series'
+                          ? <p className="truncate text-xs text-faint">{[t('Serie · {{v0}} von {{v1}} Bänden bewertet', { v0: e.rated, v1: e.volumes }), e.author].filter(Boolean).join(' · ')}</p>
+                          : e.series && <p className="truncate text-xs text-faint">{e.series}{e.sequence ? t(', Band {{v0}}', { v0: e.sequence }) : ''}</p>}
+                      </div>
+                      <span className="shrink-0 text-sm tabular" style={{ color: 'var(--warn)' }} aria-label={t('{{v0}} Sterne', { v0: e.stars.toLocaleString(locale()) })}>
+                        {'★'.repeat(Math.round(e.stars))}{e.kind === 'series' && !Number.isInteger(e.stars) && <span className="ml-1 text-xs text-muted">{e.stars.toLocaleString(locale(), { maximumFractionDigits: 1 })}</span>}
+                      </span>
+                    </>
+                  )
+                  return (
+                    <li key={e.id} className="border-t border-line first:border-t-0">
+                      {e.kind === 'series' && e.series_id
+                        ? <Link to={`/serie/${e.series_id}`} className="flex items-center gap-3 px-4 py-2 hover:bg-surface-2">{inner}</Link>
+                        : <div className="flex items-center gap-3 px-4 py-2">{inner}</div>}
+                    </li>
+                  )
+                })}
               </ol>
-              {tx.books.length > 5 && (
+              {tx.entries.length > 5 && (
                 <button type="button" onClick={() => setOpen(s => { const n = new Set(s); if (all) n.delete(tx.tag); else n.add(tx.tag); return n })}
                   className="min-h-10 w-full border-t border-line text-sm font-medium text-accent hover:underline">
-                  {all ? t('Weniger zeigen') : t('Alle {{v0}} zeigen', { v0: tx.books.length })}
+                  {all ? t('Weniger zeigen') : t('Alle {{v0}} zeigen', { v0: tx.entries.length })}
                 </button>
               )}
             </section>
@@ -167,7 +181,7 @@ function TagsTab() {
 const TITLE: Record<Tab, [string, string]> = {
   open: [t('Bewerten'), t('Bewerte, was du gehört hast. Die Sterne machen die Vorschläge unter «Für dich» genauer.')],
   mine: [t('Meine Bewertungen'), t('Deine Sterne für gehörte Bücher. Ändern geht hier, zurücknehmen schiebt das Buch wieder unter «Bewerten».')],
-  tags: [t('Topliste je Tag'), t('Deine bewerteten Bücher je Unterart, beste zuerst.')],
+  tags: [t('Topliste je Tag'), t('Deine bewerteten Serien und Bücher je Unterart, beste zuerst.')],
 }
 
 /** Register kommen aus der Adresse: /bewertungen (offen, unter «Hören»), /bewertungen/meine und /bewertungen/tags (unter «Rückblick»). */
