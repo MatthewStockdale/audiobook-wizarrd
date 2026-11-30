@@ -1002,7 +1002,8 @@ def setup_complete() -> bool:
 
 @app.get("/api/setup")
 def setup_state():
-    return {"needed": db.setting("setup_done") != "1", "abs_ok": setup_complete(), "auth": auth.enabled(),
+    return {"needed": db.setting("setup_done") != "1", "abs_conn": bool(config.ABS_URL and config.abs_token()),
+            "abs_ok": setup_complete(), "auth": auth.enabled(),
             "auto_on": any(db.setting(k) == "1" for k in ("auto_search", "auto_import", "auto_ebook"))}
 
 

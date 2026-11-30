@@ -361,13 +361,15 @@ docker compose up -d --build
 Open **`http://<your-server>:8790`** and follow the setup wizard:
 
 1. **Account** – create an admin (or skip: then ABW is only reachable from your home network; headless setup below)
-2. **Audiobookshelf** – address, API key, pick your English and/or German library *(required)*
-3. **Folder structure** – how new books are filed (see below)
-4. **Prowlarr** – test the connection, tick the indexers ABW may use
-5. **SABnzbd / qBittorrent** – download clients and their finished-download folders
-6. **Notifications** and **extras** – all optional
+2. **Audiobookshelf** – address and API key: test and save *(required)*
+3. **Libraries** – pick your English and/or German library from the list (no IDs to look up), plus their folders as ABW
+   sees them (default `/library-root/audiobooks-en` and `-de`, only asked for languages you picked) *(required)*
+4. **Folder structure** – how new books are filed (see below)
+5. **Prowlarr** – test the connection, tick the indexers ABW may use
+6. **SABnzbd / qBittorrent** – download clients and their finished-download folders
+7. **Notifications** and **extras** – all optional
 
-Every step after Audiobookshelf can be skipped. After the wizard ABW reads your library and asks Audible about every series.
+Every step after the libraries can be skipped. After the wizard ABW reads your library and asks Audible about every series.
 The first run takes a few minutes for a large library. **All automation stays off** until you enable it under
 *Admin → Automation*.
 
@@ -693,7 +695,7 @@ Zum Ausprobieren reicht das. Die Bibliotheksordner braucht ABW erst für die Abl
 Für **Unraid** gibt es eine Vorlage in [`unraid/`](unraid/audiobook-wizarrd.xml), Anleitung oben unter *Quick start → Unraid*.
 Selbst bauen geht weiterhin mit `git clone`, `.env` aus `.env.example` und `docker compose up -d --build`.
 
-Dann `http://<server>:8790` öffnen. Der Setup-Wizard fragt nach Audiobookshelf (Pflicht), alles andere ist optional.
+Dann `http://<server>:8790` öffnen. Der Setup-Wizard fragt nach Audiobookshelf (Adresse und Schlüssel, eigener Schritt) und danach nach den Bibliotheken, die du aus einer Liste wählst. Alles andere ist optional.
 Nach der Einrichtung ist die **Automatik aus**, bis du sie unter *Verwaltung → Automatik* einschaltest.
 Ordner gibst du so an, wie ABW sie im Container sieht. Spracherkennung (Whisper) gibt es mit dem Image `:latest-whisper` oder `ABW_WHISPER=1`.
 Die Android-App liegt unter [Releases](../../releases) (`app-v…`) und aktualisiert sich danach selbst.

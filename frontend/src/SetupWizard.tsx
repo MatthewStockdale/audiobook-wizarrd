@@ -6,7 +6,7 @@ import { GROUPS, GroupForm, type CfgView } from './Connections'
 import { t } from './i18n'
 import { Logo } from './Logo'
 
-export interface SetupState { needed: boolean; abs_ok: boolean; auth: boolean; auto_on: boolean }
+export interface SetupState { needed: boolean; abs_conn: boolean; abs_ok: boolean; auth: boolean; auto_on: boolean }
 
 const input = 'h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm'
 
@@ -55,7 +55,8 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
     setErr(null)
     try { await api('/setup/done', { method: 'POST' }); onDone() } catch (e) { setErr((e as Error).message) }
   }
-  const blocked = step === 'abs' && !setup.abs_ok
+  // Erst der Zugang zu Audiobookshelf, dann mindestens eine Bibliothek; beides lässt sich einzeln speichern
+  const blocked = (step === 'abs' && !setup.abs_conn) || (step === 'library' && !setup.abs_ok)
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
       <div className="mb-6 flex items-center gap-3">
@@ -92,7 +93,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
         <Button onClick={() => setI(n => Math.max(0, n - 1))} disabled={i === 0}><ArrowLeft size={15} aria-hidden />{t('Zurück')}</Button>
         <div className="flex items-center gap-2">
-          {blocked && <span className="text-sm text-muted">{t('Erst Audiobookshelf mit einer Bibliothek speichern')}</span>}
+          {blocked && <span className="text-sm text-muted">{step === 'abs' ? t('Erst Adresse und Schlüssel speichern') : t('Erst mindestens eine Bibliothek wählen und speichern')}</span>}
           {step === 'done'
             ? <Button variant="primary" onClick={finish}><Check size={15} aria-hidden />{t('ABW öffnen')}</Button>
             : <Button variant={group?.optional || step === 'account' ? 'ghost' : 'primary'} onClick={next} disabled={blocked}>

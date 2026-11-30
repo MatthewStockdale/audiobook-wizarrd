@@ -26,13 +26,13 @@ FIELDS: dict[str, Field] = {
     "ABS_URL": Field("ABS_URL", "url", "http://localhost:13378", "abs"),
     "ABS_PUBLIC_URL": Field("ABS_PUBLIC_URL", "url", "", "abs"),
     "ABS_API_KEY": Field("ABS_API_KEY", "secret", "", "abs"),
-    "ABS_LIBRARY_EN": Field("ABS_LIBRARY_EN", "str", "", "abs"),
-    "ABS_LIBRARY_DE": Field("ABS_LIBRARY_DE", "str", "", "abs"),
-    "LIBRARY_EN_ROOT": Field("LIBRARY_EN_ROOT", "path", "/library-en", "abs"),
-    "LIBRARY_DE_ROOT": Field("LIBRARY_DE_ROOT", "path", "/library-de", "abs"),
-    "LIBRARY_TRASH": Field("LIBRARY_TRASH", "path", "/library-trash", "abs"),
-    "IMPORT_ENABLED": Field("ABW_IMPORT_ENABLED", "bool", "0", "abs"),
-    "IMPORT_HARDLINK": Field("ABW_IMPORT_HARDLINK", "bool", "0", "abs"),  # Hardlink statt Kopie, Rückfall auf Kopie
+    "ABS_LIBRARY_EN": Field("ABS_LIBRARY_EN", "str", "", "library"),
+    "ABS_LIBRARY_DE": Field("ABS_LIBRARY_DE", "str", "", "library"),
+    "LIBRARY_EN_ROOT": Field("LIBRARY_EN_ROOT", "path", "/library-root/audiobooks-en", "library"),
+    "LIBRARY_DE_ROOT": Field("LIBRARY_DE_ROOT", "path", "/library-root/audiobooks-de", "library"),
+    "LIBRARY_TRASH": Field("LIBRARY_TRASH", "path", "/library-root/.abw-trash", "library"),
+    "IMPORT_ENABLED": Field("ABW_IMPORT_ENABLED", "bool", "0", "library"),
+    "IMPORT_HARDLINK": Field("ABW_IMPORT_HARDLINK", "bool", "0", "library"),  # Hardlink statt Kopie, Rückfall auf Kopie
     # Ordnerstruktur beim Ablegen (siehe folders.py)
     "FOLDER_SERIES": Field("ABW_FOLDER_SERIES", "scheme", "{series}/<Book {seq} - >{title}", "folders"),
     "FOLDER_SINGLE": Field("ABW_FOLDER_SINGLE", "scheme", "Standalone - {author}/{title}", "folders"),

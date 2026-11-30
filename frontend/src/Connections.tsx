@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, CircleAlert, Loader2, PlugZap, Save } from 'lucide-react'
 import { api } from './api'
 import { Button } from './ui'
@@ -7,28 +7,37 @@ import { FolderForm } from './Folders'
 
 export interface CfgField { name: string; kind: string; group: string; source: 'db' | 'env' | 'default'; value: string; set?: boolean }
 export interface CfgView { fields: Record<string, CfgField>; langs: ('en' | 'de')[]; speech: boolean; plugins: string[] }
-interface TestResult { ok: boolean; text: string; libraries?: { id: string; name: string; folders: string[] }[]; indexers?: Indexer[] }
+interface Library { id: string; name: string; folders: string[] }
+interface TestResult { ok: boolean; text: string; libraries?: Library[]; indexers?: Indexer[] }
+
+/** Erste Wahl, wenn noch keine Bibliothek gesetzt ist und Audiobookshelf genau eine hat: nach dem Namen Deutsch, sonst Englisch. */
+const guessLang = (l: Library) => /deutsch|german|\bde\b/i.test(l.name) ? 'ABS_LIBRARY_DE' : 'ABS_LIBRARY_EN'
 interface Indexer { id: number; name: string; protocol: string | null; enabled: boolean }
 
-type Def = { name: string; label: string; hint?: string; type?: 'text' | 'password' | 'checkbox' | 'select'; options?: { value: string; label: string }[]; when?: (v: Record<string, string>) => boolean }
+type Def = { name: string; label: string; hint?: string; type?: 'text' | 'password' | 'checkbox' | 'select' | 'library'; options?: { value: string; label: string }[]; when?: (v: Record<string, string>) => boolean }
 
 const uc = (v: Record<string, string>) => (v.USENET_CLIENT || 'sabnzbd').toLowerCase()
 const tc = (v: Record<string, string>) => (v.TORRENT_CLIENT || 'qbittorrent').toLowerCase()
 const debrid = (v: Record<string, string>) => ['realdebrid', 'torbox'].includes(tc(v))
-export interface Group { key: string; title: string; text: string; test?: string; fields: Def[]; optional?: boolean }
+export interface Group { key: string; title: string; text: string; test?: string; fields: Def[]; optional?: boolean; libraries?: boolean }
 
 /** Verbindungen in der Reihenfolge des Wizards. Ordner sind immer Pfade aus Sicht von ABW (im Container). */
 export const GROUPS: Group[] = [
   {
-    key: 'abs', title: t('Audiobookshelf'), test: 'abs', text: t('Pflicht. ABW liest Bestand, Benutzer und Hörfortschritt aus Audiobookshelf und legt neue Bücher dort ab.'),
+    key: 'abs', title: t('Audiobookshelf'), test: 'abs', text: t('Pflicht. ABW liest Bestand, Benutzer und Hörfortschritt aus Audiobookshelf und legt neue Bücher dort ab. Zuerst nur Adresse und Schlüssel: testen, speichern, die Bibliotheken wählst du im nächsten Schritt.'),
     fields: [
       { name: 'ABS_URL', label: t('Adresse'), hint: t('z. B. http://audiobookshelf:80') },
       { name: 'ABS_API_KEY', label: t('API-Schlüssel'), type: 'password', hint: t('Audiobookshelf: Einstellungen, API-Schlüssel') },
       { name: 'ABS_PUBLIC_URL', label: t('Adresse für Links (optional)'), hint: t('Wie du Audiobookshelf im Browser öffnest') },
-      { name: 'ABS_LIBRARY_EN', label: t('Bibliothek Englisch (ID)'), hint: t('Leer lassen, wenn es keine englischen Hörbücher gibt') },
-      { name: 'ABS_LIBRARY_DE', label: t('Bibliothek Deutsch (ID)'), hint: t('Leer lassen, wenn es keine deutschen Hörbücher gibt') },
-      { name: 'LIBRARY_EN_ROOT', label: t('Ordner der englischen Bibliothek'), hint: t('Pfad in ABW, auf denselben Ordner wie in Audiobookshelf eingebunden') },
-      { name: 'LIBRARY_DE_ROOT', label: t('Ordner der deutschen Bibliothek') },
+    ],
+  },
+  {
+    key: 'library', title: t('Bibliotheken'), test: 'abs', libraries: true, text: t('Wähle die Hörbuch-Bibliotheken aus Audiobookshelf, je eine für Englisch und Deutsch. Eine Sprache, die du nicht hast, lässt du auf «keine». Die Ordner braucht ABW nur, wenn es Bücher selbst ablegen soll.'),
+    fields: [
+      { name: 'ABS_LIBRARY_EN', label: t('Englische Bibliothek'), type: 'library' },
+      { name: 'ABS_LIBRARY_DE', label: t('Deutsche Bibliothek'), type: 'library' },
+      { name: 'LIBRARY_EN_ROOT', label: t('Ordner der englischen Bibliothek'), hint: t('Pfad in ABW, auf denselben Ordner wie in Audiobookshelf eingebunden'), when: v => !!v.ABS_LIBRARY_EN },
+      { name: 'LIBRARY_DE_ROOT', label: t('Ordner der deutschen Bibliothek'), hint: t('Pfad in ABW, auf denselben Ordner wie in Audiobookshelf eingebunden'), when: v => !!v.ABS_LIBRARY_DE },
       { name: 'LIBRARY_TRASH', label: t('Papierkorb'), hint: t('Auf derselben Platte wie die Bibliotheken') },
       { name: 'IMPORT_ENABLED', label: t('ABW darf Bücher in die Bibliothek legen'), type: 'checkbox' },
       { name: 'IMPORT_HARDLINK', label: t('Hardlinks statt Kopien, wenn Downloads und Bibliothek auf derselben Platte liegen'), type: 'checkbox' },
@@ -121,12 +130,24 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
     setBusy('test'); setMsg(null)
     try {
       setResult(await api<TestResult>('/config/test', { method: 'POST', body: JSON.stringify({ service: group.test, values: vals }) }))
-      for (const f of group.fields.filter(f => PATHS.has(f.name) && vals[f.name])) {
+      for (const f of group.fields.filter(f => PATHS.has(f.name) && vals[f.name] && (!f.when || f.when(vals)))) {
         const r = await api<TestResult>('/config/test', { method: 'POST', body: JSON.stringify({ service: 'path:' + f.name, values: vals }) })
         setPaths(p => ({ ...p, [f.name]: r }))
       }
     } catch (e) { setResult({ ok: false, text: (e as Error).message }) } finally { setBusy(null) }
   }
+  // Bibliotheken gleich beim Öffnen laden, mit dem gespeicherten Zugang; IDs muss niemand kennen
+  useEffect(() => {
+    if (!group.libraries) return
+    let live = true
+    api<TestResult>('/config/test', { method: 'POST', body: JSON.stringify({ service: 'abs', values: {} }) }).then(r => {
+      if (!live) return
+      setResult(r)
+      const libs = r.libraries ?? []
+      if (libs.length === 1) setVals(v => v.ABS_LIBRARY_EN || v.ABS_LIBRARY_DE ? v : { ...v, [guessLang(libs[0])]: libs[0].id })
+    }).catch(e => live && setResult({ ok: false, text: (e as Error).message }))
+    return () => { live = false }
+  }, [group.libraries])
   const save = async () => {
     setBusy('save'); setMsg(null)
     try {
@@ -151,6 +172,21 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
               </select>
             </div>
           )
+          if (f.type === 'library') {
+            const libs = result?.libraries ?? []
+            const known = libs.some(l => l.id === vals[f.name])
+            return (
+              <div key={f.name}>
+                <label htmlFor={id} className="mb-1 block text-sm font-semibold">{f.label}</label>
+                <select id={id} className={input} value={vals[f.name] ?? ''} onChange={e => set(f.name, e.target.value)}>
+                  <option value="">{t('keine')}</option>
+                  {libs.map(l => <option key={l.id} value={l.id}>{l.name}{l.folders.length ? ` (${l.folders.join(', ')})` : ''}</option>)}
+                  {vals[f.name] && !known && <option value={vals[f.name]}>{vals[f.name]}</option>}
+                </select>
+                {!result && <p className="mt-1 text-xs text-muted">{t('Bibliotheken werden geladen …')}</p>}
+              </div>
+            )
+          }
           if (f.type === 'checkbox') return (
             <label key={f.name} className="flex min-h-10 items-center gap-2 text-sm md:col-span-2">
               <input type="checkbox" checked={['1', 'true', 'ja', 'yes', 'on'].includes((vals[f.name] ?? '').toLowerCase())} onChange={e => set(f.name, e.target.checked ? '1' : '0')} className="h-4 w-4" />
@@ -172,20 +208,6 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
           )
         })}
       </div>
-      {result?.libraries && result.libraries.length > 0 && (
-        <div className="mt-4 text-sm">
-          <p className="mb-1 font-semibold">{t('Hörbuch-Bibliotheken in Audiobookshelf')}</p>
-          <ul className="space-y-1">
-            {result.libraries.map(l => (
-              <li key={l.id} className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{l.name}</span><span className="text-xs text-muted">{l.folders.join(', ')}</span>
-                <button type="button" className="rounded border border-line px-2 text-xs hover:bg-surface-2" onClick={() => set('ABS_LIBRARY_EN', l.id)}>{t('als Englisch')}</button>
-                <button type="button" className="rounded border border-line px-2 text-xs hover:bg-surface-2" onClick={() => set('ABS_LIBRARY_DE', l.id)}>{t('als Deutsch')}</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       {result?.indexers && result.indexers.length > 0 && (
         <div className="mt-4 overflow-x-auto text-sm">
           <table className="w-full text-left">

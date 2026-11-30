@@ -1708,5 +1708,14 @@
  "Was du unter Entdecken hinzufügst, ist gleich markiert: Du bekommst Meldungen zu neuen Bänden und siehst es im Kalender.": "Whatever you add under Discover is followed right away: you get notified about new volumes and see it in the calendar.",
  "Benutzer & Einladungen": "Users & invitations",
  "Hardlinks statt Kopien, wenn Downloads und Bibliothek auf derselben Platte liegen": "Use hard links instead of copies when downloads and library are on the same disk",
- "Fertige Torrents weiter seeden (private Tracker). Torrent und Ordner entfernt dann das Download-Programm": "Keep seeding finished torrents (private trackers). The download client then removes the torrent and its folder"
+ "Fertige Torrents weiter seeden (private Tracker). Torrent und Ordner entfernt dann das Download-Programm": "Keep seeding finished torrents (private trackers). The download client then removes the torrent and its folder",
+ "Pflicht. ABW liest Bestand, Benutzer und Hörfortschritt aus Audiobookshelf und legt neue Bücher dort ab. Zuerst nur Adresse und Schlüssel: testen, speichern, die Bibliotheken wählst du im nächsten Schritt.": "Required. ABW reads your library, users and listening progress from Audiobookshelf and files new books there. Just the address and key first: test, save, and pick your libraries in the next step.",
+ "Bibliotheken": "Libraries",
+ "Wähle die Hörbuch-Bibliotheken aus Audiobookshelf, je eine für Englisch und Deutsch. Eine Sprache, die du nicht hast, lässt du auf «keine». Die Ordner braucht ABW nur, wenn es Bücher selbst ablegen soll.": "Pick your audiobook libraries from Audiobookshelf, one for English and one for German. Leave a language you don't have on “none”. ABW only needs the folders if it should file books itself.",
+ "Englische Bibliothek": "English library",
+ "Deutsche Bibliothek": "German library",
+ "keine": "none",
+ "Bibliotheken werden geladen …": "Loading libraries …",
+ "Erst Adresse und Schlüssel speichern": "Save the address and key first",
+ "Erst mindestens eine Bibliothek wählen und speichern": "Pick and save at least one library first"
 }

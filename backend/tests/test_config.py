@@ -61,6 +61,11 @@ def test_wizard_bis_audiobookshelf_eingerichtet_ist(client, monkeypatch):
     config.reload(db.conn())
     assert client.get("/api/setup").json()["needed"]
     assert client.post("/api/setup/done").status_code == 400
-    client.put("/api/config", json={"values": {"ABS_URL": "http://abs:80", "ABS_API_KEY": "k", "ABS_LIBRARY_EN": "lib"}})
+    # Zugang allein lässt sich speichern, die Bibliothek folgt im nächsten Schritt
+    client.put("/api/config", json={"values": {"ABS_URL": "http://abs:80", "ABS_API_KEY": "k"}})
+    r = client.get("/api/setup").json()
+    assert r["abs_conn"] and not r["abs_ok"]
+    assert client.post("/api/setup/done").status_code == 400
+    client.put("/api/config", json={"values": {"ABS_LIBRARY_EN": "lib"}})
     r = client.post("/api/setup/done").json()
     assert not r["needed"] and r["abs_ok"] and not r["auto_on"]
