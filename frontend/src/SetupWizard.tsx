@@ -5,6 +5,8 @@ import { Button } from './ui'
 import { GROUPS, GroupForm, type CfgView } from './Connections'
 import { t } from './i18n'
 import { Logo } from './Logo'
+import { DateFormatPicker } from './DateFormatPicker'
+import { setDateTimeFormat, type DateFormat, type TimeFormat } from './dates'
 
 export interface SetupState { needed: boolean; abs_conn: boolean; abs_ok: boolean; auth: boolean; auto_on: boolean }
 
@@ -40,11 +42,35 @@ function AccountStep({ onDone }: { onDone: () => void }) {
   )
 }
 
-/** Setup-Wizard für eine neue Installation: Konto, Audiobookshelf (Pflicht), dann optionale Dienste. Die Automatik bleibt danach aus. */
+/** Datum und Uhrzeit: Standard für alle Benutzer; jeder kann ihn später unter Einstellungen, Darstellung für sich ändern. */
+function DisplayStep() {
+  const { data, reload } = useData<{ default_date_format: DateFormat; default_time_format: TimeFormat }>('/me')
+  const [err, setErr] = useState<string | null>(null)
+  const save = async (date: string, time: string) => {
+    setErr(null)
+    try {
+      const r = await api<{ date_format: string; time_format: string }>('/display', { method: 'POST', body: JSON.stringify({ date_format: date, time_format: time }) })
+      setDateTimeFormat(r.date_format, r.time_format)
+      reload()
+    } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-sm">
+      <h2 className="font-display text-lg font-semibold">{t('Datum und Uhrzeit')}</h2>
+      <p className="text-muted">{t('So zeigt ABW Daten und Uhrzeiten an, auch in Meldungen. Das ist der Standard für alle Benutzer; jeder kann ihn später unter Einstellungen, Darstellung für sich ändern.')}</p>
+      {data
+        ? <DateFormatPicker idPrefix="setup" date={data.default_date_format} time={data.default_time_format} onChange={save} />
+        : <div className="skeleton h-20 rounded-xl" />}
+      {err && <p role="alert" className="text-bad">{err}</p>}
+    </div>
+  )
+}
+
+/** Setup-Wizard für eine neue Installation: Konto, Datum und Uhrzeit, Audiobookshelf (Pflicht), dann optionale Dienste. Die Automatik bleibt danach aus. */
 export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () => void }) {
   const cfg = useData<CfgView>('/config')
   const [setup, setSetup] = useState(state)
-  const steps = ['welcome', ...(state.auth ? [] : ['account']), ...GROUPS.map(g => g.key), 'done']
+  const steps = ['welcome', ...(state.auth ? [] : ['account']), 'display', ...GROUPS.map(g => g.key), 'done']
   const [i, setI] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const step = steps[i]
@@ -76,6 +102,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
         </div>
       )}
       {step === 'account' && <AccountStep onDone={() => { refresh(); next() }} />}
+      {step === 'display' && <DisplayStep />}
       {group && (cfg.data
         ? <>
             <h2 className="mb-3 font-display text-lg font-semibold">{group.title}{group.optional && <span className="ml-2 text-sm font-normal text-muted">{t('optional')}</span>}</h2>

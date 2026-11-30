@@ -217,7 +217,7 @@ final class ReadAlong {
             try { fetch(c, server, auth, book); }
             catch (Exception e) { failed = e; }
         }
-        if (!f.isFile()) throw failed != null ? failed : new IllegalStateException("Kein E-Book-Text auf dem Gerät");
+        if (!f.isFile()) throw failed != null ? failed : new IllegalStateException(L.t("Kein E-Book-Text auf dem Gerät", "No e-book text on the device"));
         return new BookText(new JSONObject(readFile(f)));
     }
 
@@ -234,7 +234,7 @@ final class ReadAlong {
     }
 
     static final class NoEbook extends IllegalStateException {
-        NoEbook() { super("Zu diesem Hörbuch gibt es kein E-Book"); }
+        NoEbook() { super(L.t("Zu diesem Hörbuch gibt es kein E-Book", "There is no e-book for this audiobook")); }
     }
 
     private static void fetch(Context c, String server, String auth, int book) throws Exception {
@@ -251,16 +251,16 @@ final class ReadAlong {
                 try (InputStream err = conn.getErrorStream()) {
                     if (err != null) detail = new JSONObject(new String(readAll(err, 65536), StandardCharsets.UTF_8)).optString("detail", "");
                 } catch (Exception ignored) { /* keine Meldung */ }
-                throw new IllegalStateException(detail.isEmpty() ? "E-Book-Text nicht verfügbar (HTTP " + code + ")" : detail);
+                throw new IllegalStateException(detail.isEmpty() ? L.t("E-Book-Text nicht verfügbar (HTTP ", "E-book text not available (HTTP ") + code + ")" : detail);
             }
             byte[] body;
             try (InputStream in = conn.getInputStream()) { body = readAll(in, 60_000_000); }
             new BookText(new JSONObject(new String(body, StandardCharsets.UTF_8)));  // nur Gültiges speichern
             File d = dir(c, book);
-            if (!d.isDirectory() && !d.mkdirs()) throw new IllegalStateException("Kein Speicherplatz");
+            if (!d.isDirectory() && !d.mkdirs()) throw new IllegalStateException(L.t("Kein Speicherplatz", "No storage space"));
             File part = new File(d, "text.json.part");
             try (OutputStream out = new FileOutputStream(part)) { out.write(body); }
-            if (!part.renameTo(new File(d, "text.json"))) throw new IllegalStateException("Text konnte nicht gespeichert werden");
+            if (!part.renameTo(new File(d, "text.json"))) throw new IllegalStateException(L.t("Text konnte nicht gespeichert werden", "The text could not be saved"));
         } finally { conn.disconnect(); }
     }
 
@@ -270,7 +270,7 @@ final class ReadAlong {
         int n;
         while ((n = in.read(chunk)) > 0) {
             buf.write(chunk, 0, n);
-            if (buf.size() > limit) throw new IllegalStateException("E-Book zu gross");
+            if (buf.size() > limit) throw new IllegalStateException(L.t("E-Book zu gross", "E-book too large"));
         }
         return buf.toByteArray();
     }
@@ -426,7 +426,7 @@ final class ReadAlong {
             }
             if (fresh) {
                 File d = file.getParentFile();
-                if (d != null && !d.isDirectory() && !d.mkdirs()) throw new IllegalStateException("Kein Speicherplatz");
+                if (d != null && !d.isDirectory() && !d.mkdirs()) throw new IllegalStateException(L.t("Kein Speicherplatz", "No storage space"));
                 try (Writer out = new FileWriter(file, false)) { out.write(head + "\n"); }
             }
         }

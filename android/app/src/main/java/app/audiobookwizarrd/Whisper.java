@@ -130,7 +130,7 @@ final class Whisper {
     /** Modell herunterladen und prüfen. Läuft im Hintergrund-Thread. */
     static void download(Context c, Model m, Progress progress) throws Exception {
         File d = dir(c);
-        if (!d.isDirectory() && !d.mkdirs()) throw new IllegalStateException("Kein Speicherplatz für das Modell");
+        if (!d.isDirectory() && !d.mkdirs()) throw new IllegalStateException(L.t("Kein Speicherplatz für das Modell", "No storage space for the model"));
         File part = new File(d, m.file + ".part"), target = file(c, m);
         HttpURLConnection conn = (HttpURLConnection) new URL(m.url()).openConnection();
         conn.setConnectTimeout(15000);
@@ -138,7 +138,7 @@ final class Whisper {
         conn.setInstanceFollowRedirects(true);
         conn.setRequestProperty("User-Agent", "AudioBook-Wizarrd-App");
         try {
-            if (conn.getResponseCode() != 200) throw new IllegalStateException("Download fehlgeschlagen (HTTP " + conn.getResponseCode() + ")");
+            if (conn.getResponseCode() != 200) throw new IllegalStateException(L.t("Download fehlgeschlagen (HTTP ", "Download failed (HTTP ") + conn.getResponseCode() + ")");
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             long done = 0;
             int shown = -1;
@@ -149,13 +149,13 @@ final class Whisper {
                     out.write(chunk, 0, n);
                     sha.update(chunk, 0, n);
                     done += n;
-                    if (done > m.bytes) throw new IllegalStateException("Modell zu gross");
+                    if (done > m.bytes) throw new IllegalStateException(L.t("Modell zu gross", "Model too large"));
                     int percent = (int) (done * 100 / m.bytes);
                     if (percent != shown) { shown = percent; progress.update(percent); }
                 }
             }
-            if (done != m.bytes || !Updater.hex(sha.digest()).equals(m.sha256)) throw new IllegalStateException("Prüfsumme des Modells stimmt nicht");
-            if (!part.renameTo(target)) throw new IllegalStateException("Modell konnte nicht gespeichert werden");
+            if (done != m.bytes || !Updater.hex(sha.digest()).equals(m.sha256)) throw new IllegalStateException(L.t("Prüfsumme des Modells stimmt nicht", "The model’s checksum does not match"));
+            if (!part.renameTo(target)) throw new IllegalStateException(L.t("Modell konnte nicht gespeichert werden", "The model could not be saved"));
         } finally {
             conn.disconnect();
             part.delete();
@@ -194,10 +194,10 @@ final class Whisper {
     /** 16-kHz-Mono-Audio in Wörter. null bei Abbruch. Läuft im Hintergrund-Thread. */
     static synchronized List<Word> transcribe(Context c, float[] pcm, String lang) throws Exception {
         Model m = model(chosen(c));
-        if (m == null || !installed(c, m)) throw new IllegalStateException("Kein Modell geladen");
-        if (!load()) throw new IllegalStateException("Die Spracherkennung lässt sich auf diesem Gerät nicht starten");
+        if (m == null || !installed(c, m)) throw new IllegalStateException(L.t("Kein Modell geladen", "No model loaded"));
+        if (!load()) throw new IllegalStateException(L.t("Die Spracherkennung lässt sich auf diesem Gerät nicht starten", "Speech recognition cannot start on this device"));
         long h = open(c, m);
-        if (h == 0) throw new IllegalStateException("Das Modell lässt sich nicht öffnen");
+        if (h == 0) throw new IllegalStateException(L.t("Das Modell lässt sich nicht öffnen", "The model cannot be opened"));
         int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2));
         byte[] raw = nativeTranscribe(h, pcm, "de".equals(lang) ? "de" : "en", threads);
         if (raw == null) return null;

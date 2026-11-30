@@ -428,18 +428,22 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 
 
 # Antworten mit Meldungen aus dem Backend (Aufgaben, Prüfen, Suche, Quellen, Hörverlauf) in der Sprache der Oberfläche
-TRANSLATE = re.compile(r"^/api/(tasks|review|downloads|settings|listening|series/\d+|singles/.+|books/\d+/.+|cleanup.*|convert.*|libsplit.*|activity)$")
+# Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
+TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|series/\d+.*|singles/.+|books/\d+/.+|cleanup.*|convert.*"
+                       r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
+                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/wished|authors.*)$")
 
 
 @app.middleware("http")
 async def translate_messages(request: Request, call_next):
     response = await call_next(request)
-    if i18n.pick(request.headers.get("x-abw-lang")) != "en" or not TRANSLATE.match(request.url.path) \
+    if not i18n.needed(i18n.pick(request.headers.get("x-abw-lang")), i18n.pick_order(request.headers.get("x-abw-date"))) \
+            or not TRANSLATE.match(request.url.path) \
             or not response.headers.get("content-type", "").startswith("application/json"):
         return response
     body = b"".join([chunk async for chunk in response.body_iterator])
     try:
-        data = i18n.tr_tree(json.loads(body), "en")
+        data = i18n.tr_tree(json.loads(body), i18n.pick(request.headers.get("x-abw-lang")), i18n.pick_order(request.headers.get("x-abw-date")))
     except ValueError:
         return Response(body, status_code=response.status_code, media_type="application/json")
     headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
@@ -451,6 +455,7 @@ async def guard(request: Request, call_next):
     path = request.url.path
     request.state.user = dict(auth.OPEN_USER)
     i18n.lang.set(i18n.pick(request.headers.get("x-abw-lang")))
+    i18n.order.set(i18n.pick_order(request.headers.get("x-abw-date")))
     if path.startswith("/api/invite/"):
         return await call_next(request)  # Einladung: ohne Anmeldung lesbar, zeigt nur Adressen und Namen
     if path == "/api/push/app/inbox":
@@ -508,7 +513,14 @@ def auth_state(request: Request):
     on = auth.enabled()
     u = me(request)
     return {"enabled": on, "authenticated": bool(u), "user": u["name"] if u else None, "role": u["role"] if u else None,
-            "id": u["id"] if u else None, "langs": config.LANGS}
+            "id": u["id"] if u else None, "langs": config.LANGS, **(_display(u["id"]) if u else {})}
+
+
+def _display(user_id: int) -> dict:
+    """Wirksames Datums- und Uhrzeitformat: eigene Wahl des Benutzers, sonst der Standard des Administrators."""
+    row = db.conn().execute("SELECT date_format, time_format FROM user WHERE id=?", (user_id,)).fetchone()
+    return {"date_format": (row and row["date_format"]) or db.setting("date_format"),
+            "time_format": (row and row["time_format"]) or db.setting("time_format")}
 
 
 class Login(BaseModel):
@@ -752,18 +764,50 @@ def me_info(request: Request):
     return {"id": u["id"], "user": u["name"], "role": u["role"], "auth_enabled": auth.enabled(), "session_days": auth.SESSION_DAYS,
             "min_length": auth.MIN_LENGTH, "goodreads": wishlist.overview(u["id"]),
             "abs_name": row["abs_name"] if row and row["abs_user_id"] else None, "has_password": bool(row) and "$" in row["hash"],
-            "abs_url": config.ABS_PUBLIC_URL or config.ABS_URL, "follow_on_add": library.follows_on_add(u["id"])}
+            "abs_url": config.ABS_PUBLIC_URL or config.ABS_URL, "follow_on_add": library.follows_on_add(u["id"]), **_display_info(u["id"])}
+
+
+def _display_info(user_id: int) -> dict:
+    row = db.conn().execute("SELECT date_format, time_format FROM user WHERE id=?", (user_id,)).fetchone()
+    return {"own_date_format": row["date_format"] if row else None, "own_time_format": row["time_format"] if row else None,
+            "default_date_format": db.setting("date_format"), "default_time_format": db.setting("time_format")}
 
 
 class Prefs(BaseModel):
-    follow_on_add: bool
+    follow_on_add: bool | None = None
+    date_format: str | None = None  # "" = Standard des Administrators
+    time_format: str | None = None
 
 
 @app.post("/api/me/prefs")
 def me_prefs(body: Prefs, request: Request):
     """Persönliche Einstellungen, die jeder Benutzer selbst setzt."""
-    db.conn().execute("UPDATE user SET follow_on_add=? WHERE id=?", (int(body.follow_on_add), me(request)["id"]))
-    return {"follow_on_add": body.follow_on_add}
+    uid, c = me(request)["id"], db.conn()
+    for value, allowed in ((body.date_format, i18n.DATE_FORMATS), (body.time_format, i18n.TIME_FORMATS)):
+        if value and value not in allowed:
+            raise HTTPException(400, "Unbekanntes Format")
+    if body.follow_on_add is not None:
+        c.execute("UPDATE user SET follow_on_add=? WHERE id=?", (int(body.follow_on_add), uid))
+    if body.date_format is not None:
+        c.execute("UPDATE user SET date_format=? WHERE id=?", (body.date_format or None, uid))
+    if body.time_format is not None:
+        c.execute("UPDATE user SET time_format=? WHERE id=?", (body.time_format or None, uid))
+    return {"follow_on_add": library.follows_on_add(uid), **_display_info(uid), **_display(uid)}
+
+
+class Display(BaseModel):
+    date_format: str
+    time_format: str
+
+
+@app.post("/api/display")
+def display_default(body: Display, request: Request):
+    """Standard für alle Benutzer, die kein eigenes Format gewählt haben (nur Administratoren)."""
+    if body.date_format not in i18n.DATE_FORMATS or body.time_format not in i18n.TIME_FORMATS:
+        raise HTTPException(400, "Unbekanntes Format")
+    db.set_setting("date_format", body.date_format)
+    db.set_setting("time_format", body.time_format)
+    return {**_display_info(me(request)["id"]), **_display(me(request)["id"])}
 
 
 class Goodreads(BaseModel):

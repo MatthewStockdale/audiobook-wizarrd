@@ -72,7 +72,7 @@ function OpenTab({ onChange }: { onChange: () => void }) {
             <ul>
               {g.books.map(b => (
                 <Line key={b.id} b={b} focus={b.id === focus} sub={b.finished_at && <p className="text-xs text-faint">{t('Fertig gehört')}{' '}{fmtDate(b.finished_at.slice(0, 10))}</p>}>
-                  <Stars value={null} onPick={n => one(b, n)} label={`${b.title} bewerten`} />
+                  <Stars value={null} onPick={n => one(b, n)} label={t('{{v0}} bewerten', { v0: b.title })} />
                   <button type="button" onClick={() => one(b, null)} className="min-h-11 px-2 text-xs text-muted hover:text-text">{t('Nicht bewerten')}</button>
                 </Line>
               ))}
@@ -109,7 +109,7 @@ function MineTab({ onChange }: { onChange: () => void }) {
       <ul className="overflow-hidden rounded-xl border border-line bg-surface">
         {shown.map(b => (
           <Line key={b.id} b={b} sub={b.series && <p className="truncate text-xs text-faint">{b.series}</p>}>
-            <Stars value={b.stars} onPick={n => change(() => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars: n }) }))} label={`${b.title} bewerten`} />
+            <Stars value={b.stars} onPick={n => change(() => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars: n }) }))} label={t('{{v0}} bewerten', { v0: b.title })} />
             <button type="button" title={t('Zurück unter «Bewerten»')} aria-label={t('Bewertung von {{v0}} zurücknehmen', { v0: b.title })}
               onClick={() => change(() => api(`/ratings/book/${b.id}`, { method: 'DELETE' }))}
               className="grid h-11 w-11 place-items-center rounded-md text-muted hover:text-text"><Undo2 size={18} aria-hidden /></button>

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fmtDate, useData } from '../api'
 import { Chip, Cover, Empty, ErrorBox, LangTag, Page } from '../ui'
-import { locale, t } from '../i18n'
+import { t } from '../i18n'
+import { textDate } from '../dates'
 import { CalendarFeed } from '../CalendarFeed'
 
 interface Entry { series_id: number; series: string; lang: string; monitored: boolean; title: string; sequence: string | null; release_date: string | null; cover: string | null; author: string }
@@ -13,7 +14,7 @@ export default function CalendarPage() {
   const list = (data ?? []).filter(e => all || e.monitored)
   const groups = new Map<string, Entry[]>()
   for (const e of list) {
-    const key = e.release_date ? new Date(e.release_date).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) : t('Angekündigt, Termin offen')
+    const key = e.release_date ? textDate(e.release_date, { month: 'long', year: 'numeric' }) : t('Angekündigt, Termin offen')
     groups.set(key, [...(groups.get(key) ?? []), e])
   }
   const days = (d: string) => Math.ceil((new Date(d).getTime() - Date.now()) / 86400000)

@@ -148,6 +148,12 @@ def test_ein_konto_und_liegengeblieben(synced):
 
 def test_benutzer_sehen_nur_eigenes_konto(synced, monkeypatch):
     auth._fails.clear()
+
+    class Nov(datetime):  # «laufender Monat» ist der Monat der Testdaten, unabhängig vom heutigen Datum
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 20, 12, tzinfo=tz)
+    monkeypatch.setattr(listening, "datetime", Nov)
     with TestClient(app) as admin, TestClient(app) as user:
         assert admin.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"}).status_code == 200
         assert admin.post("/api/users", json={"name": "gast", "password": "noch ein passwort"}).status_code == 200

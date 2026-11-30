@@ -94,7 +94,7 @@ def build(year: int, abs_user: str | None, today: date | None = None) -> dict:
         "top_authors": [{"name": a["name"], "hours": round(a["seconds"] / 3600, 1)} for a in ov["authors"][:5]],
         "top_narrators": [{"name": n, "hours": round(v / 3600, 1)} for n, v in narr.most_common(5)],
         "best_month": {"name": MONTHS[int(best_month["key"][5:7]) - 1], "hours": round(best_month["seconds"] / 3600, 1)} if best_month else None,
-        "months": [{"label": t["label"], "hours": round(t["seconds"] / 3600, 1)} for t in ov["timeline"]],
+        "months": [{"key": t["key"], "label": t["label"], "hours": round(t["seconds"] / 3600, 1)} for t in ov["timeline"]],
         "weekday": s["weekday"], "hour": s["hour"],
         "longest": {"title": s["longest"]["title"], "hours": round(s["longest"]["seconds"] / 3600, 1), "day": s["longest"]["started"][:10]} if s["longest"] else None,
         "best_day": {"day": s["best_day"]["day"], "hours": round(s["best_day"]["seconds"] / 3600, 1)} if s["best_day"] else None,

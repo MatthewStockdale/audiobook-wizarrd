@@ -216,9 +216,9 @@ export function ToReadList({ src }: { src: { data: Overview | null; error: strin
             <Row key={x.key} x={x} absUrl={d.abs_url} onRemove={() => remove(x.key)}
               drag={{ onStart: () => setDragKey(x.key), onOver: () => dragOver(x.key), onDrop: () => { setDragKey(null); save(keys) }, active: dragKey === x.key }}>
               <div className="contents">
-              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${x.series ?? x.book.title} nach oben`}
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t('{{v0}} nach oben', { v0: x.series ?? x.book.title })}
                 className="flex h-8 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"><ArrowUp size={16} aria-hidden /></button>
-              <button type="button" onClick={() => move(i, 1)} disabled={i === sorted.length - 1} aria-label={`${x.series ?? x.book.title} nach unten`}
+              <button type="button" onClick={() => move(i, 1)} disabled={i === sorted.length - 1} aria-label={t('{{v0}} nach unten', { v0: x.series ?? x.book.title })}
                 className="flex h-8 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"><ArrowDown size={16} aria-hidden /></button>
               </div>
             </Row>
@@ -367,7 +367,7 @@ function RecommendTab() {
               <button type="button" onClick={() => direct(b)} disabled={busy === b.id || !to.length || to.every(u => b.sent_to.includes(u.name))}
                 className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent disabled:opacity-50">
                 {to.length && to.every(u => b.sent_to.includes(u.name)) ? <Check size={14} aria-hidden /> : <ThumbsUp size={14} aria-hidden />}
-                {to.length && to.every(u => b.sent_to.includes(u.name)) ? t('Empfohlen') : busy === b.id ? t('Sendet…') : `${to.map(u => u.name).join(', ') || '…'} empfehlen`}
+                {to.length && to.every(u => b.sent_to.includes(u.name)) ? t('Empfohlen') : busy === b.id ? t('Sendet…') : t('{{v0}} empfehlen', { v0: to.map(u => u.name).join(', ') || '…' })}
               </button>
             )}
           </li>

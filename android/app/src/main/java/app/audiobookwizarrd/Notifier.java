@@ -81,6 +81,10 @@ final class Notifier {
         return s;
     }
 
+    static boolean enabled(Context c) {
+        return prefs(c).getBoolean("on", false);
+    }
+
     static void markAsked(Context c) {
         prefs(c).edit().putBoolean("asked", true).apply();
     }
@@ -104,8 +108,8 @@ final class Notifier {
                 if (code == 200) {
                     p.edit().putString("token", token).putString("origin", origin).putBoolean("on", true).apply();
                     schedule(c);
-                } else error = code == 401 ? "Bitte zuerst anmelden." : "Server nicht erreichbar. Benachrichtigungen bleiben aus.";
-            } catch (Exception e) { error = "Server nicht erreichbar. Benachrichtigungen bleiben aus."; }
+                } else error = code == 401 ? L.t("Bitte zuerst anmelden.", "Please sign in first.") : L.t("Server nicht erreichbar. Benachrichtigungen bleiben aus.", "Server not reachable. Notifications stay off.");
+            } catch (Exception e) { error = L.t("Server nicht erreichbar. Benachrichtigungen bleiben aus.", "Server not reachable. Notifications stay off."); }
             busy = false;
         }).start();
     }
@@ -140,6 +144,8 @@ final class Notifier {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             if (cookie != null && !cookie.isEmpty()) conn.setRequestProperty("Cookie", cookie);
+            conn.setRequestProperty("X-ABW-Lang", L.code());  // Meldungen kommen in dieser Sprache und mit diesem Datumsformat
+            conn.setRequestProperty("X-ABW-Date", L.dateOrder());
             byte[] body = new JSONObject().put("token", token).put("on", on).toString().getBytes(StandardCharsets.UTF_8);
             try (OutputStream out = conn.getOutputStream()) { out.write(body); }
             return conn.getResponseCode();
@@ -203,8 +209,8 @@ final class Notifier {
     private static void show(Context c, JSONObject m) {
         NotificationManager manager = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL, "Meldungen", NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription("Neue Bände, neue Bücher im Bestand, Empfehlungen");
+            NotificationChannel channel = new NotificationChannel(CHANNEL, L.t("Meldungen", "Notifications"), NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription(L.t("Neue Bände, neue Bücher im Bestand, Empfehlungen", "New volumes, new books in the library, recommendations"));
             manager.createNotificationChannel(channel);
         }
         String path = m.optString("url", "/benachrichtigungen");

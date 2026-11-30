@@ -103,7 +103,7 @@ function BookRating({ b, onChange }: { b: Book; onChange: () => void }) {
       {b.finished && (
         <div className="flex flex-wrap items-center gap-x-2">
           <span>{t('Deine Bewertung')}</span>
-          <Stars small value={b.rating?.mine} onPick={rate} label={`${b.title} bewerten`} />
+          <Stars small value={b.rating?.mine} onPick={rate} label={t('{{v0}} bewerten', { v0: b.title })} />
           {b.rating?.skipped && <span className="text-faint">{t('(nicht bewertet)')}</span>}
         </div>
       )}

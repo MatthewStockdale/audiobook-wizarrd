@@ -13,7 +13,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import config, db
+from . import config, db, i18n
 
 log = logging.getLogger("abw.push")
 KEY_FILE = config.DATA_DIR / "vapid_private.pem"
@@ -56,8 +56,8 @@ def subscribe(user_id: int, sub: dict, agent: str = "") -> None:
     keys = sub.get("keys") or {}
     if not str(sub.get("endpoint", "")).startswith("https://") or not keys.get("p256dh") or not keys.get("auth"):
         raise ValueError("Ungültige Anmeldung für Push")
-    db.conn().execute("INSERT OR REPLACE INTO push_sub(endpoint, user_id, p256dh, auth, agent, created, fails) VALUES(?,?,?,?,?,?,0)",
-                      (sub["endpoint"], user_id, keys["p256dh"], keys["auth"], agent[:200], _now()))
+    db.conn().execute("INSERT OR REPLACE INTO push_sub(endpoint, user_id, p256dh, auth, agent, created, fails, lang, date_order) VALUES(?,?,?,?,?,?,0,?,?)",
+                      (sub["endpoint"], user_id, keys["p256dh"], keys["auth"], agent[:200], _now(), i18n.lang.get(), i18n.order.get()))
 
 
 def unsubscribe(user_id: int, endpoint: str) -> None:
@@ -77,8 +77,8 @@ def subscribe_app(user_id: int, token: str, agent: str = "") -> None:
     endpoint = _app_endpoint(token)
     c = db.conn()
     c.execute("DELETE FROM push_inbox WHERE endpoint=? AND endpoint NOT IN (SELECT endpoint FROM push_sub WHERE user_id=?)", (endpoint, user_id))
-    c.execute("INSERT OR REPLACE INTO push_sub(endpoint, user_id, p256dh, auth, agent, created, last_ok, fails) VALUES(?,?,'-','-',?,?,?,0)",
-              (endpoint, user_id, ("ABW-App " + agent)[:200], _now(), _now()))
+    c.execute("INSERT OR REPLACE INTO push_sub(endpoint, user_id, p256dh, auth, agent, created, last_ok, fails, lang, date_order) VALUES(?,?,'-','-',?,?,?,0,?,?)",
+              (endpoint, user_id, ("ABW-App " + agent)[:200], _now(), _now(), i18n.lang.get(), i18n.order.get()))
 
 
 def unsubscribe_app(user_id: int, token: str) -> None:
@@ -146,16 +146,22 @@ def _unread(user_id: int) -> int:
 
 
 def deliver(user_id: int, msgs: list[dict]) -> int:
-    """Meldungen an alle Geräte des Benutzers. Liefert die Zahl der Geräte, die angenommen haben."""
-    if len(msgs) > MAX_SINGLE:
-        msgs = [{"title": f"{len(msgs)} neue Meldungen", "body": " · ".join(m["body"] for m in msgs[:4]) + (" …" if len(msgs) > 4 else ""),
-                 "url": "/benachrichtigungen", "tag": "abw-sammel"}]
+    """Meldungen an alle Geräte des Benutzers, jeweils in der Sprache des Geräts. Liefert die Zahl der Geräte, die angenommen haben."""
     unread = _unread(user_id)
     ok = 0
     for sub in db.conn().execute("SELECT * FROM push_sub WHERE user_id=?", (user_id,)).fetchall():
-        good = all([_send(sub, {**m, "unread": unread}) for m in msgs])
+        good = all([_send(sub, {**m, "unread": unread}) for m in _in_lang(msgs, sub["lang"] or "de", sub["date_order"] or "dmy")])
         ok += good
     return ok
+
+
+def _in_lang(msgs: list[dict], lang: str, date_order: str = "dmy") -> list[dict]:
+    """Gespeichert wird Deutsch; übersetzt (und Daten umgestellt) wird je Gerät. Viele Meldungen werden zu einer Sammelmeldung."""
+    msgs = [{**m, "title": i18n.tr(m["title"], lang, date_order), "body": i18n.tr(m["body"], lang, date_order)} for m in msgs]
+    if len(msgs) > MAX_SINGLE:
+        msgs = [{"title": i18n.tr(f"{len(msgs)} neue Meldungen", lang, date_order), "body": " · ".join(m["body"] for m in msgs[:4]) + (" …" if len(msgs) > 4 else ""),
+                 "url": "/benachrichtigungen", "tag": "abw-sammel"}]
+    return msgs
 
 
 def _send(sub, payload: dict) -> bool:

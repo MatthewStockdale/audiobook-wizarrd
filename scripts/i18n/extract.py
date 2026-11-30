@@ -1,5 +1,5 @@
 """Texte sammeln: Oberfläche (t('…') in frontend/src) und Meldungen des Backends (raise …, HTTPException, setup-Texte).
-Aufruf: python3 extract.py <repo> -> schreibt ui-keys.json und py-keys.json neben dieses Skript."""
+Aufruf: python3 extract.py <repo> [<ziel>] -> schreibt ui-keys.json und py-keys.json neben dieses Skript (oder nach <ziel>)."""
 import ast
 import json
 import re
@@ -7,13 +7,16 @@ import sys
 from pathlib import Path
 
 repo = Path(sys.argv[1])
-out = Path(__file__).parent
+out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent
 
 ui = set()
 pat = re.compile(r"""\bt\(\s*'((?:[^'\\]|\\.)*)'""")
+# t(n === 1 ? '1 Tag' : '{{n}} Tage', …): beide Fassungen
+pat_if = re.compile(r"""\bt\(\s*[^'()]*?\?\s*'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)'""")
 for f in (repo / "frontend/src").rglob("*.ts*"):
-    for m in pat.finditer(f.read_text(encoding="utf-8")):
-        ui.add(m.group(1).encode().decode("unicode_escape").encode("latin-1").decode("utf-8") if "\\" in m.group(1) else m.group(1))
+    src = f.read_text(encoding="utf-8")
+    for key in [m.group(1) for m in pat.finditer(src)] + [g for m in pat_if.finditer(src) for g in m.groups()]:
+        ui.add(key.encode().decode("unicode_escape").encode("latin-1").decode("utf-8") if "\\" in key else key)
 
 
 def template(node) -> str | None:
@@ -62,7 +65,17 @@ py |= {"Bitte anmelden.", "Das darf nur ein Administrator."}
 # Protokoll, SQL und Pfaden. Übersetzt wird beim Ausliefern (abw/i18n.py, Middleware in api.py).
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(und|oder|nicht|mit|der|die|das|den|dem|ein|eine|einen|ist|sind|von|für|auf|aus|bei|noch|schon|kein|keine|"
                     r"Band|Bände|Bänden|Buch|Bücher|Serie|Serien|Datei|Dateien|Ordner|Laufzeit|Treffer|Titel|Sprecher|Autor|gefunden|geprüft|"
-                    r"gelesen|abgelegt|passt|fehlt|gesetzt|lesbar|nennt|KW|Tags|Kapitel|Sitzungen|Konten|Meldungen|neu|Bestand)\b")
+                    r"gelesen|abgelegt|passt|fehlt|gesetzt|lesbar|nennt|KW|Tags|Kapitel|Sitzungen|Konten|Meldungen|neu|Bestand|Bibliothek|Sterne|Stern|"
+                    r"einlesen|gehört|Woche|Stunden|Minuten|Vorgemerkt|Kopiert|Verbunden|Fortschritt|Benutzer|Seite|Sprache|Meldung|Wird|Lädt)\b")
+# Dazu jedes Wort, das in den deutschen Schlüsseln der Wörterbücher vorkommt, in den englischen Fassungen aber nie
+# («verfolgen», «einlesen»). So lernt die Erkennung mit jeder Übersetzung dazu.
+_dicts = {}
+for _p in ("frontend/src/locales/en.json", "backend/abw/locales/en.json"):
+    if (repo / _p).is_file():
+        _dicts.update(json.loads((repo / _p).read_text(encoding="utf-8")))
+_word = re.compile(r"[A-Za-zÄÖÜäöüß]{4,}")
+LEARNED = {w.lower() for k in _dicts for w in _word.findall(re.sub(r"\{\{?\w+\}?\}", "", k))} \
+    - {w.lower() for v in _dicts.values() for w in _word.findall(v or "")}
 SKIP_CALLS = {"info", "warning", "error", "debug", "exception", "execute", "executemany", "print", "compile", "search", "sub", "match",
               "fullmatch", "findall", "split", "join", "replace", "startswith", "endswith", "get", "Path", "strftime", "format"}
 
@@ -99,8 +112,10 @@ def variants(node) -> list[str]:
 
 
 def ui_text(s: str | None) -> bool:
-    return (wanted(s) and " " in s.strip() or s in WORDS) and bool(GERMAN.search(s or "")) \
-        and not re.match(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|PRAGMA)\b", s) and not s.startswith(("/", "http"))
+    return (wanted(s) and " " in s.strip() or s in WORDS) \
+        and (bool(GERMAN.search(s or "")) or any(w.lower() in LEARNED for w in _word.findall(s or ""))) \
+        and not re.match(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|PRAGMA)\b", s) and not s.startswith(("/", "http", "<", "(")) \
+        and not re.search(r"\b[a-z]\.[a-z_]{2,}\b", s)  # SQL-Spalten wie «b.title»
 
 
 WORDS = {"Dateien", "Laufzeit", "Tags", "Ansage", "Sprecher", "Sammelband", "Kapitel", "Sprache", "Vergleich mit Bestand", "Titel", "Autor",

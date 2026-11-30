@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, BookOpen, CalendarClock, CheckCircle2, LibraryBig, Sparkles, Star, type LucideIcon } from 'lucide-react'
 import { api, useData } from './api'
-import { locale, t } from './i18n'
+import { t } from './i18n'
+import { numDate } from './dates'
 
 export interface Note { id: number; kind: string; title: string; body: string | null; link: string | null; cover: string | null; created: string; read_at: string | null }
 export interface Notes { items: Note[]; total: number; unread: number }
@@ -19,7 +20,7 @@ export function ago(iso: string) {
   if (min < 60) return t('vor {{n}} min', { n: min })
   if (min < 1440) return t('vor {{n}} h', { n: Math.round(min / 60) })
   if (min < 2880) return t('gestern')
-  return new Date(iso).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return numDate(new Date(iso))
 }
 
 export function NoteRow({ n, onOpen }: { n: Note; onOpen?: () => void }) {

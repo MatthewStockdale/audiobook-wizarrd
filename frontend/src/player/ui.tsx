@@ -8,6 +8,7 @@ import { api, useData } from '../api'
 import { Cover, ErrorBox } from '../ui'
 import { Stars } from '../Stars'
 import { locale, t } from '../i18n'
+import { fmtTime, weekday } from '../dates'
 import { RecommendDialog, type Heard } from '../pages/ToReadPage'
 import { OfflineMark, PinRow } from './offline'
 import { ReadAlongView } from './readalong'
@@ -31,8 +32,8 @@ export function hoursLeft(ms: number) {
 /** Uhrzeit in ms ab jetzt: «22:14», an einem anderen Tag mit Wochentag. */
 export function endsAt(msFromNow: number) {
   const d = new Date(Date.now() + msFromNow)
-  const time = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(locale(), { weekday: 'short' })} ${time}`
+  const time = fmtTime(d)
+  return d.toDateString() === new Date().toDateString() ? time : `${weekday(d)} ${time}`
 }
 const ago = (at: number) => {
   const s = Math.round((Date.now() - at) / 1000)

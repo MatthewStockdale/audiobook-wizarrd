@@ -5,6 +5,7 @@ import { useData } from '../api'
 import { ErrorBox, Page } from '../ui'
 import { useAdmin } from '../session'
 import { locale, t } from '../i18n'
+import { fmtHour, textDate } from '../dates'
 
 interface Named { name: string; hours: number }
 interface W {
@@ -12,14 +13,14 @@ interface W {
   hours: number; prev_hours: number; days: number; sessions: number; books: number; finished: number; streak: number
   top_books: { item_id: string; title: string; author: string; hours: number }[]
   top_series: { name: string; author: string; hours: number; books: number; series: boolean; item_id: string }[]; top_authors: Named[]; top_narrators: Named[]
-  best_month: Named | null; months: { label: string; hours: number }[]; weekday: string | null; hour: number | null
+  best_month: Named | null; months: { key: string; label: string; hours: number }[]; weekday: string | null; hour: number | null
   longest: { title: string; hours: number; day: string } | null; best_day: { day: string; hours: number } | null
   fastest: { item_id: string; title: string; days: number; hours: number | null } | null; avg_days: number | null
   series_done: { series_id: number; name: string; books: number; item_id: string }[]; langs: Record<string, number>; authors_total: number
 }
 
 const n = (v: number) => v.toLocaleString(locale(), { maximumFractionDigits: 1 })
-const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
+const day = (iso: string) => textDate(iso, { day: 'numeric', month: 'long' })
 const HUES = ['#7c3aed', '#db2777', '#ea580c', '#0d9488', '#2563eb', '#65a30d', '#9333ea', '#0891b2', '#c2410c']
 
 function Card({ i, kicker, children }: { i: number; kicker: string; children: React.ReactNode }) {
@@ -90,14 +91,14 @@ function cards(w: W): { kicker: string; body: React.ReactNode }[] {
   if (w.best_month) out.push({ kicker: t('Dein Jahr in Monaten'), body: <>
     <p className="text-2xl font-bold">{t('Stärkster Monat: {{v0}} mit {{v1}} Stunden', { v0: w.best_month.name, v1: n(w.best_month.hours) })}</p>
     <div className="mt-6 flex h-44 items-end gap-1.5" aria-hidden>
-      {w.months.map(m => <div key={m.label} className="flex flex-1 flex-col items-center gap-1">
+      {w.months.map(m => <div key={m.key} className="flex flex-1 flex-col items-center gap-1">
         <div className="w-full rounded-t bg-white/85" style={{ height: `${Math.max(2, (m.hours / max) * 150)}px` }} />
-        <span className="text-[10px] text-white/70">{m.label}</span></div>)}
+        <span className="text-[10px] text-white/70">{textDate(m.key + '-15', { month: 'short' }).replace('.', '')}</span></div>)}
     </div>
   </> })
   if (w.weekday) out.push({ kicker: t('Deine Hörgewohnheiten'), body: <>
     <Big>{w.weekday}</Big>
-    <Line>{t('ist dein Hörtag, am liebsten um {{v0}} Uhr.', { v0: w.hour })}</Line>
+    <Line>{w.hour != null ? t('ist dein Hörtag, am liebsten um {{v0}}.', { v0: fmtHour(w.hour) }) : t('ist dein Hörtag.')}</Line>
     {w.streak > 1 && <Line>{t('Längste Serie: {{v0}} Tage am Stück.', { v0: w.streak })}</Line>}
     {w.best_day && <Line>{t('Rekordtag: {{v0}} mit {{v1}} Stunden.', { v0: day(w.best_day.day), v1: n(w.best_day.hours) })}</Line>}
   </> })

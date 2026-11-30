@@ -47,7 +47,7 @@ final class AudioWindow {
                 String mime = f.getString(MediaFormat.KEY_MIME);
                 if (mime != null && mime.startsWith("audio/")) { ex.selectTrack(i); openFormat = f; break; }
             }
-            if (openFormat == null) throw new IllegalStateException("Keine Tonspur");
+            if (openFormat == null) throw new IllegalStateException(L.t("Keine Tonspur", "No audio track"));
         } catch (Exception e) {
             ex.release();
             openFormat = null;

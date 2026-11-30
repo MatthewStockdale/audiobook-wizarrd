@@ -9,6 +9,8 @@ import { InvitesPanel } from '../Invite'
 import { PushPanel } from '../Push'
 import { GROUPS, GroupForm, type CfgView } from '../Connections'
 import { setUiLang, t, uiLang } from '../i18n'
+import { setDateTimeFormat, type DateFormat, type TimeFormat } from '../dates'
+import { DateFormatPicker } from '../DateFormatPicker'
 import { Switch } from '../Automation'
 import { NotificationPrefs } from './NotificationsPage'
 import { PlayerSettingsFields } from '../player/ui'
@@ -442,6 +444,46 @@ function DiscoverPrefs() {
   )
 }
 
+interface DisplayInfo {
+  own_date_format: string | null; own_time_format: string | null; default_date_format: DateFormat; default_time_format: TimeFormat
+  date_format: string; time_format: string
+}
+
+/** Datum und Uhrzeit: eigene Wahl je Benutzer; Administratoren setzen zusätzlich den Standard für alle. */
+function DateTimePrefs({ admin }: { admin: boolean }) {
+  const { data, reload } = useData<DisplayInfo>('/me')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!data) return <div className="skeleton h-32 rounded-xl" />
+  const save = async (path: string, body: object) => {
+    setErr(null); setBusy(true)
+    try {
+      const r = await api<DisplayInfo>(path, { method: 'POST', body: JSON.stringify(body) })
+      clearCache()
+      if (setDateTimeFormat(r.date_format, r.time_format)) location.reload()  // alle Daten neu darstellen
+      else reload()
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <div className={`${box} space-y-5`}>
+      <div>
+        <p className="mb-2 text-sm font-semibold">{t('Dein Format')}</p>
+        <DateFormatPicker idPrefix="own" date={data.own_date_format ?? ''} time={data.own_time_format ?? ''} disabled={busy}
+          inherit={{ date: data.default_date_format, time: data.default_time_format }}
+          onChange={(date, time) => save('/me/prefs', { date_format: date, time_format: time })} />
+        <p className="mt-2 text-sm text-muted">{t('Gilt für dein Konto auf allen Geräten, auch für Push-Meldungen. «Automatisch» folgt den Einstellungen des Browsers.')}</p>
+      </div>
+      {admin && <div>
+        <p className="mb-2 text-sm font-semibold">{t('Standard für alle Benutzer')}</p>
+        <DateFormatPicker idPrefix="default" date={data.default_date_format} time={data.default_time_format} disabled={busy}
+          onChange={(date, time) => save('/display', { date_format: date, time_format: time })} />
+        <p className="mt-2 text-sm text-muted">{t('Gilt für alle, die kein eigenes Format gewählt haben.')}</p>
+      </div>}
+      {err && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{err}</p>}
+    </div>
+  )
+}
+
 /** Darstellung und Sprache der Oberfläche, je Gerät. */
 function LookPrefs() {
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
@@ -535,7 +577,7 @@ const SECTIONS: SectionDef[] = [
   { key: 'hoeren', title: t('Hören & Player'), hint: t('Springen, Schlaftimer, nächstes Buch'), icon: Headphones },
   { key: 'app', title: t('App & Offline'), hint: t('Server, Update, Bücher auf dem Gerät'), icon: Smartphone, app: true },
   { key: 'entdecken', title: t('Entdecken'), hint: t('Hinzugefügtes markieren'), icon: Compass },
-  { key: 'darstellung', title: t('Darstellung & Sprache'), hint: t('Hell oder dunkel, Deutsch oder Englisch'), icon: Palette },
+  { key: 'darstellung', title: t('Darstellung & Sprache'), hint: t('Hell oder dunkel, Sprache, Datum und Uhrzeit'), icon: Palette },
   { key: 'verknuepfungen', title: t('Goodreads & API-Schlüssel'), hint: t('Regal verknüpfen, Zugang für Skripte'), icon: KeyRound },
 ]
 
@@ -555,7 +597,7 @@ function SectionBody({ k, me, onMe }: { k: string; me: MeInfo; onMe: () => void 
   if (k === 'hoeren') return <div className={`${box} mt-6 max-w-xl`}><PlayerSettingsFields /></div>
   if (k === 'app') return <AppPanel />
   if (k === 'entdecken') return <div className="mt-6 max-w-2xl"><DiscoverPrefs /></div>
-  if (k === 'darstellung') return <div className="mt-6 max-w-2xl"><LookPrefs /></div>
+  if (k === 'darstellung') return <div className="mt-6 max-w-2xl space-y-4"><LookPrefs /><DateTimePrefs admin={me.role === 'admin'} /></div>
   return (
     <>
       <Section title={t('Goodreads verknüpfen')}><GoodreadsPanel key={me.goodreads.user + me.goodreads.shelf} g={me.goodreads} onChange={onMe} /></Section>

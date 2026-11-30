@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { locale, t, uiLang } from './i18n'
+import { dateOrder, fmtTime, numDate } from './dates'
 
 export type Lang = 'en' | 'de'
 export type Flag = 'downloading' | 'review' | 'failed' | 'searching' | 'incomplete' | 'upcoming' | 'ended' | 'complete' | 'unknown' | 'single' | 'absent' | 'unmonitored'
@@ -49,7 +50,7 @@ export interface CanMark { can: boolean; why: string | null }
 export interface SeriesDetail extends Series { candidates: Partial<Record<Lang, Candidate[]>>; abs_url: string; can_mark?: CanMark }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', 'X-ABW-Lang': uiLang() }, ...init })
+  const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', 'X-ABW-Lang': uiLang(), 'X-ABW-Date': dateOrder() }, ...init })
   if (r.status === 401 && !path.startsWith('/auth/')) { clearCache(); window.dispatchEvent(new Event('abw-unauthorized')) }
   if (!r.ok) {
     let detail = ''
@@ -118,9 +119,9 @@ export function useHead<T>(key: string, list: T[] | null, n = 24): T[] | null {
 }
 
 export const fmtDate = (d: string | null | undefined) =>
-  d ? new Date(d).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) : t('Termin offen')
+  d ? numDate(d.length > 10 ? new Date(d) : d) : t('Termin offen')
 export const fmtDateTime = (d: string | null | undefined) =>
-  d ? new Date(d).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'
+  d ? `${numDate(new Date(d), { year: false })} ${fmtTime(d)}` : '–'
 export const fmtRuntime = (min: number | null | undefined) =>
   min ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min` : '–'
 /** Umfang einer Serie: «12 Bände · 140 h». */

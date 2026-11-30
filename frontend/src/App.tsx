@@ -32,6 +32,8 @@ import { SetupWizard, type SetupState } from './SetupWizard'
 import { MeContext, useAdmin, useMe, type Me } from './session'
 import { Count, DialogHost, Empty, tabClass } from './ui'
 import { setUiLang, t, uiLang } from './i18n'
+import { syncPushLang } from './pushLang'
+import { setDateTimeFormat } from './dates'
 import { Logo } from './Logo'
 
 type CountKey = 'review' | 'ratings' | 'notes'
@@ -115,6 +117,7 @@ export default function App() {
     if (r.status === 403) { setBlocked((await r.json()).detail ?? t('Kein Zugriff.')); return }
     const st = await r.json()
     if (st.authenticated && st.role !== 'user') fetch('/api/setup').then(r => r.ok ? r.json() : null).then(setSetup).catch(() => setSetup(null))
+    if (st.authenticated) setDateTimeFormat(st.date_format, st.time_format)
     if (st.authenticated) setMe({ id: st.id ?? 1, user: st.user ?? null, role: st.role === 'user' ? 'user' : 'admin', langs: st.langs?.length ? st.langs : ['en', 'de'] })
     setSignedIn(st.authenticated)
   }).catch(() => setSignedIn(true))
@@ -153,6 +156,7 @@ function Shell() {
   // Wer die App ohne Adresse öffnet, landet bei «Hören»; die Serien stehen weiter unter /
   const navigate = useNavigate()
   useEffect(() => { if (openedBare && window.location.pathname === '/') navigate('/hoeren', { replace: true }); openedBare = false }, [navigate])
+  useEffect(() => { syncPushLang() }, [])
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
   useEffect(() => {
     // Einstellungen › Darstellung schaltet über dieses Ereignis um

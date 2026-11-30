@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { History, Monitor, SkipBack, SkipForward, Smartphone } from 'lucide-react'
 import { api, useData } from '../api'
 import { Cover } from '../ui'
-import { locale, t } from '../i18n'
+import { t } from '../i18n'
+import { fmtTime, textDate } from '../dates'
 import { clock, hoursLeft, Sheet } from './ui'
 import { chapterIndex, getState, seek, usePlayer, type Chapter } from './store'
 
@@ -20,9 +21,9 @@ function day(at: number) {
   yesterday.setDate(yesterday.getDate() - 1)
   if (d.toDateString() === new Date().toDateString()) return t('heute')
   if (d.toDateString() === yesterday.toDateString()) return t('gestern')
-  return d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
+  return textDate(d, { weekday: 'short', day: 'numeric', month: 'short' })
 }
-const hm = (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+const hm = (at: number) => fmtTime(at)
 const heard = (s: PlayedSession) => (s.listened < 60 ? t('<1 min') : hoursLeft(s.listened * 1000))
 function chapterAt(chapters: Chapter[], sec: number) {
   const i = chapterIndex(chapters, sec)

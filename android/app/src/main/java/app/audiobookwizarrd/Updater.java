@@ -119,9 +119,9 @@ final class Updater {
         File apk = new File(c.getCacheDir(), "update.apk");
         HttpURLConnection conn = open(release.apk);
         try {
-            if (conn.getResponseCode() != 200) throw new IllegalStateException("Download fehlgeschlagen (HTTP " + conn.getResponseCode() + ")");
+            if (conn.getResponseCode() != 200) throw new IllegalStateException(L.t("Download fehlgeschlagen (HTTP ", "Download failed (HTTP ") + conn.getResponseCode() + ")");
             long total = conn.getContentLengthLong();
-            if (total > MAX_APK) throw new IllegalStateException("Update zu gross");
+            if (total > MAX_APK) throw new IllegalStateException(L.t("Update zu gross", "Update too large"));
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(apk)) {
                 byte[] chunk = new byte[64 * 1024];
@@ -131,12 +131,12 @@ final class Updater {
                     out.write(chunk, 0, n);
                     sha.update(chunk, 0, n);
                     done += n;
-                    if (done > MAX_APK) throw new IllegalStateException("Update zu gross");
+                    if (done > MAX_APK) throw new IllegalStateException(L.t("Update zu gross", "Update too large"));
                     int percent = total > 0 ? (int) (done * 100 / total) : -1;
                     if (percent != shown) { shown = percent; progress.update(percent); }
                 }
             }
-            if (!hex(sha.digest()).equals(release.sha256)) throw new IllegalStateException("Prüfsumme stimmt nicht");
+            if (!hex(sha.digest()).equals(release.sha256)) throw new IllegalStateException(L.t("Prüfsumme stimmt nicht", "Checksum does not match"));
         } catch (Exception e) {
             apk.delete();
             throw e;
@@ -145,7 +145,7 @@ final class Updater {
         PackageInfo info = c.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
         if (info == null || !c.getPackageName().equals(info.packageName) || info.versionCode != release.code) {
             apk.delete();
-            throw new IllegalStateException("Die Datei passt nicht zu dieser App");
+            throw new IllegalStateException(L.t("Die Datei passt nicht zu dieser App", "The file does not match this app"));
         }
 
         PackageInstaller installer = c.getPackageManager().getPackageInstaller();

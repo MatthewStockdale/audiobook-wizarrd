@@ -11,6 +11,7 @@ public class UpdateReceiver extends BroadcastReceiver {
     static final String ACTION_INSTALLED = "app.audiobookwizarrd.UPDATE_INSTALLED";
 
     @Override public void onReceive(Context context, Intent intent) {
+        L.load(context);
         if (!ACTION_INSTALLED.equals(intent.getAction())) return;
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -18,10 +19,10 @@ public class UpdateReceiver extends BroadcastReceiver {
             if (confirm == null) return;
             confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try { context.startActivity(confirm); }
-            catch (Exception e) { Toast.makeText(context, "Update konnte nicht starten", Toast.LENGTH_LONG).show(); }
+            catch (Exception e) { Toast.makeText(context, L.t("Update konnte nicht starten", "Update could not start"), Toast.LENGTH_LONG).show(); }
         } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(context, "Update nicht installiert" + (message == null ? "" : ": " + message), Toast.LENGTH_LONG).show();
+            Toast.makeText(context, L.t("Update nicht installiert", "Update not installed") + (message == null ? "" : ": " + message), Toast.LENGTH_LONG).show();
         }
     }
 }

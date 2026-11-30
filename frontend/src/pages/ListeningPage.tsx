@@ -5,7 +5,8 @@ import { fmtNum, useData } from '../api'
 import { Button, Chip, Cover, Empty, ErrorBox, Page, Section } from '../ui'
 import { Bars, Tile } from './StatsPage'
 import { useAdmin } from '../session'
-import { locale, t } from '../i18n'
+import { t } from '../i18n'
+import { fmtHour, fmtTime, hour12, numDate, textDate, weekday } from '../dates'
 
 type Period = 'week' | 'month' | 'year'
 interface Meta { item_id: string; title: string; author: string }
@@ -44,8 +45,17 @@ export const fmtDur = (sec: number) => {
 /** Für die grossen Kacheln: ab 10 Stunden ohne Minuten, damit die Zahl auch auf dem Handy in eine Zeile passt. */
 const fmtBig = (sec: number) => sec >= 36000 ? `${fmtNum(Math.round(sec / 3600))} h` : fmtDur(sec)
 const hours = (sec: number) => Math.round(sec / 360) / 10
-const fmtDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' })
-const fmtWhen = (iso: string) => new Date(iso).toLocaleString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
+const fmtDay = (d: string) => `${weekday(d)} ${numDate(d)}`
+const fmtWhen = (iso: string) => `${weekday(iso)} ${numDate(new Date(iso))} ${fmtTime(iso)}`
+/** Beschriftung unter einer Säule: Wochentag, Tag des Monats oder Monat */
+const slotLabel = (key: string, period: Period) => period === 'year' ? textDate(key + '-15', { month: 'short' }).replace('.', '') : period === 'week' ? weekday(key).replace('.', '').slice(0, 3) : String(Number(key.slice(8)))
+/** Zeitraum über den Pfeilen: «KW 49 · 30.11.–6.12.2026», «Dezember 2026», «2026» */
+function rangeLabel(r: Listening['range']) {
+  if (r.period === 'year') return r.start.slice(0, 4)
+  if (r.period === 'month') return textDate(r.start, { month: 'long', year: 'numeric' })
+  const week = (() => { const d = new Date(r.start + 'T12:00:00'); d.setDate(d.getDate() + 3); const y = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d.getTime() - y.getTime()) / 86400000 - 3 + ((y.getDay() + 6) % 7)) / 7) })()
+  return t('KW {{v0}} · {{v1}}–{{v2}}', { v0: week, v1: numDate(r.start, { year: r.start.slice(0, 4) !== r.end.slice(0, 4) }), v2: numDate(r.end) })
+}
 const pct = (x: number | null | undefined) => `${Math.round((x ?? 0) * 100)} %`
 
 function trend(now: number, prev: number, label: string) {
@@ -83,7 +93,7 @@ function Timeline({ rows, period }: { rows: Listening['timeline']; period: Perio
             </div>
           ))}
         </div>
-        <div className="mt-2 flex gap-1 border-t border-line pt-1.5 text-[10px] text-faint">{rows.map(r => <span key={r.key} className="tabular flex-1 text-center">{r.label}</span>)}</div>
+        <div className="mt-2 flex gap-1 border-t border-line pt-1.5 text-[10px] text-faint">{rows.map(r => <span key={r.key} className="tabular flex-1 text-center">{slotLabel(r.key, period)}</span>)}</div>
       </div>
       <p className="mt-2 text-xs text-faint">{t('Stunden; Sitzungen zählen am Tag, an dem sie begonnen haben')}</p>
     </div>
@@ -98,11 +108,11 @@ function Heat({ heat }: { heat: number[][] }) {
       <div className="min-w-[560px]">
         <div className="grid gap-[2px]" style={{ gridTemplateColumns: '2rem repeat(24, minmax(0, 1fr))' }}>
           <span />
-          {Array.from({ length: 24 }, (_, h) => <span key={h} className="tabular text-center text-[10px] text-faint">{h % 3 === 0 ? h : ''}</span>)}
+          {Array.from({ length: 24 }, (_, h) => <span key={h} className="tabular text-center text-[10px] text-faint">{h % 3 === 0 ? (hour12() ? fmtHour(h).replace(' ', '') : h) : ''}</span>)}
           {heat.map((row, d) => [
             <span key={`l${d}`} className="text-xs text-muted">{DAYS[d]}</span>,
             ...row.map((v, h) => (
-              <span key={`${d}-${h}`} title={t('{{v0}} {{v1}}–{{v2}} Uhr: {{v3}}', { v0: DAYS[d], v1: h, v2: h + 1, v3: v ? fmtDur(v) : t('nichts') })}
+              <span key={`${d}-${h}`} title={t('{{v0}} {{v1}}–{{v2}}: {{v3}}', { v0: DAYS[d], v1: fmtHour(h), v2: fmtHour((h + 1) % 24), v3: v ? fmtDur(v) : t('nichts') })}
                 className="aspect-square rounded-[3px] bg-surface-2"
                 style={v ? { background: `color-mix(in oklab, var(--accent) ${15 + (v / max) * 85}%, var(--surface-2))` } : undefined} />
             )),
@@ -129,7 +139,7 @@ export default function ListeningPage() {
       <div className="flex gap-1.5" role="group" aria-label={t('Zeitraum')}>{PERIODS.map(([p, l]) => <Chip key={p} active={period === p} onClick={() => set(p, 0, user)}>{l}</Chip>)}</div>
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => set(period, offset - 1, user)} aria-label={t('Früherer Zeitraum')} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-text"><ChevronLeft size={17} aria-hidden /></button>
-        <span className="tabular min-w-40 px-2 text-center text-sm font-semibold">{d?.range.label ?? '…'}</span>
+        <span className="tabular min-w-40 px-2 text-center text-sm font-semibold">{d ? rangeLabel(d.range) : '…'}</span>
         <button type="button" onClick={() => set(period, offset + 1, user)} disabled={offset >= 0} aria-label={t('Späterer Zeitraum')} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-text disabled:opacity-40"><ChevronRight size={17} aria-hidden /></button>
         {offset < 0 && <Button onClick={() => set(period, 0, user)}>{t('Aktuell')}</Button>}
       </div>
@@ -155,7 +165,7 @@ export default function ListeningPage() {
         ? t('Die Aufgabe «Hörverlauf abgleichen» liest sie alle 15 Minuten aus Audiobookshelf. Unter Aufgaben lässt sie sich sofort starten.')
         : t('Hier erscheint, was du in Audiobookshelf hörst. Dafür muss dein Konto mit Audiobookshelf verknüpft sein; das richtet ein Administrator ein.')} /></div>}
 
-      <Section title={!admin ? t('Dein Rückblick') : one ? t('Rückblick {{v0}}', { v0: one.name }) : t('Rückblick alle Konten')} hint={d.range.label}>
+      <Section title={!admin ? t('Dein Rückblick') : one ? t('Rückblick {{v0}}', { v0: one.name }) : t('Rückblick alle Konten')} hint={rangeLabel(d.range)}>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Tile label={t('Hörzeit')} value={fmtBig(s.seconds)} sub={trend(s.seconds, s.prev_seconds, label)} />
           <Tile label={t('Bücher')} value={fmtNum(s.books)} sub={t('{{v0}} beendet, {{v1}} Sitzungen', { v0: fmtNum(s.finished), v1: fmtNum(s.sessions) })} />
@@ -172,7 +182,7 @@ export default function ListeningPage() {
                 {d.authors[0] && <><dt className="text-faint">{t('Autor')}</dt><dd className="truncate">{d.authors[0].name} ({fmtDur(d.authors[0].seconds)})</dd></>}
                 {s.best_slot && <><dt className="text-faint">{t('Stärkster Monat')}</dt><dd>{MONTHS[Number(s.best_slot.key.slice(5)) - 1]} ({fmtDur(s.best_slot.seconds)})</dd></>}
                 {s.best_day && <><dt className="text-faint">{t('Stärkster Tag')}</dt><dd>{fmtDay(s.best_day.day)} ({fmtDur(s.best_day.seconds)})</dd></>}
-                {s.weekday && <><dt className="text-faint">{t('Meist am')}</dt><dd>{s.weekday}{t(', um')}{' '}{s.hour} {t('Uhr')}</dd></>}
+                {s.weekday && <><dt className="text-faint">{t('Meist am')}</dt><dd>{s.weekday}{s.hour != null ? t(', um {{v0}}', { v0: fmtHour(s.hour) }) : ''}</dd></>}
                 <dt className="text-faint">{t('Sprache')}</dt><dd>{['en', 'de'].filter(l => s.lang[l]).map(l => `${l === 'en' ? t('Englisch') : t('Deutsch')} ${Math.round((s.lang[l] / s.seconds) * 100)} %`).join(', ') || '–'}</dd>
               </dl>
             </li>
@@ -227,7 +237,7 @@ export default function ListeningPage() {
           {d.user && (
             <Section title={t('Liegengeblieben')} hint={t('Angefangen, seit 30 Tagen nicht weitergehört')}>
               {d.stale.length
-                ? <ul className="max-h-[30rem] overflow-y-auto rounded-xl border border-line bg-surface">{d.stale.map(b => <BookLine key={b.item_id} b={b} sub={`zuletzt ${fmtDay(b.last.slice(0, 10))}`} right={pct(b.progress)} />)}</ul>
+                ? <ul className="max-h-[30rem] overflow-y-auto rounded-xl border border-line bg-surface">{d.stale.map(b => <BookLine key={b.item_id} b={b} sub={t('zuletzt {{v0}}', { v0: fmtDay(b.last.slice(0, 10)) })} right={pct(b.progress)} />)}</ul>
                 : <p className="rounded-xl border border-line bg-surface p-4 text-sm text-muted">{t('Nichts liegengeblieben.')}</p>}
             </Section>
           )}

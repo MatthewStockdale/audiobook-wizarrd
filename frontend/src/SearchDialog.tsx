@@ -3,6 +3,7 @@ import { Ban, ChevronDown, Download, Eye, EyeOff, Loader2, RefreshCw, Search, X 
 import { api, fmtDate, fmtDateTime, type Book } from './api'
 import { Button, ErrorBox, tell } from './ui'
 import { locale, t } from './i18n'
+import { fmtTime, weekday } from './dates'
 
 interface Reason { points: number; text: string }
 interface Result {
@@ -192,7 +193,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
               {[0, 1, 2].map(i => <div key={i} className="skeleton h-24 rounded-xl" />)}
             </div>
           )}
-          {data && (data.paused?.length ?? 0) > 0 && <p className="mb-3 text-sm" style={{ color: 'var(--warn)' }}>{t('Nicht gefragt, weil Prowlarr sie wegen des API-Limits gesperrt hat:')}{' '}{data.paused!.map(p => t('{{v0}} (bis {{v1}})', { v0: p.indexer, v1: new Date(p.until).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })).join(', ')}.{ebook ? '' : t(' Die Automatik sucht nach Ende der Sperre erneut.')}</p>}
+          {data && (data.paused?.length ?? 0) > 0 && <p className="mb-3 text-sm" style={{ color: 'var(--warn)' }}>{t('Nicht gefragt, weil Prowlarr sie wegen des API-Limits gesperrt hat:')}{' '}{data.paused!.map(p => t('{{v0}} (bis {{v1}})', { v0: p.indexer, v1: `${weekday(p.until)} ${fmtTime(p.until)}` })).join(', ')}.{ebook ? '' : t(' Die Automatik sucht nach Ende der Sperre erneut.')}</p>}
           {data && data.errors.length > 0 && <p className="mb-3 text-sm" style={{ color: 'var(--warn)' }}>{t('Ein Teil der Suche ist fehlgeschlagen:')}{' '}{data.errors.join('; ')}</p>}
           {data && data.results.length === 0 && (
             <div className="rounded-xl border border-dashed border-line px-4 py-10 text-center">

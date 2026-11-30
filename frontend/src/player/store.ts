@@ -3,7 +3,8 @@
  *  bei gesperrtem Bildschirm weiterlaufen. Einstellungen gelten je Gerät. */
 import { useSyncExternalStore } from 'react'
 import { api } from '../api'
-import { t } from '../i18n'
+import { t, uiLang } from '../i18n'
+import { dateOrder } from '../dates'
 
 export interface Chapter { start: number; end: number; title: string }
 export interface Bookmark { time: number; title: string }
@@ -538,6 +539,8 @@ class AndroidEngine implements Engine {
   offline(msg: OfflineCommand) { this.send(msg) }
   notify(msg: NotifyCommand) { this.send(msg) }
   readAlong(msg: ReadAlongCommand) { this.send(msg) }
+  /** Sprache und Datumsformat der Oberfläche für die App (Dialoge, Download-Stand, Benachrichtigungen) */
+  lang(lang: string, date: string) { this.send({ action: 'lang', lang, date }) }
 }
 
 let current: Engine | null = null
@@ -554,7 +557,7 @@ function engine(): Engine {
 }
 function onNative(s: NativeState) {
   if ((s.bridge ?? 0) < 2) return
-  if (!state.native) { patch({ native: true, appBridge: s.bridge ?? 0 }); android?.settings(settings) }
+  if (!state.native) { patch({ native: true, appBridge: s.bridge ?? 0 }); android?.settings(settings); android?.lang(uiLang(), dateOrder()) }
   if (s.finished?.length) { s.finished.forEach(askRating); android?.ack(s.finished) }
   const bookId = s.active ? s.bookId ?? null : (s.loading ? state.bookId : null)
   if (bookId && bookId !== state.bookId) { infoFor = null }

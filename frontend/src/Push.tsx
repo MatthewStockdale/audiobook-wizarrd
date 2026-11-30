@@ -12,7 +12,7 @@ interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice:
 let installPrompt: InstallPrompt | null = null
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e as InstallPrompt; window.dispatchEvent(new Event('abw-installable')) })
 
-const supported = () => window.isSecureContext && 'serviceWorker' in navigator && t('PushManager') in window && t('Notification') in window
+const supported = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
 

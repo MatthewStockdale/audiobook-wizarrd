@@ -5,6 +5,7 @@ import { fmtNum, useData, type Flag } from '../api'
 import { Chip, ErrorBox, LangTag, Page, Section, STATUS } from '../ui'
 import { StarText } from '../Stars'
 import { locale, t } from '../i18n'
+import { dateOrder } from '../dates'
 
 interface Tot { books: number; hours: number; gb: number; finished: number; finished_hours: number; epub: number; series: number; missing: number; upcoming: number }
 interface Stats {
@@ -225,7 +226,7 @@ export default function StatsPage() {
                 </div>
               ))}
             </div>
-            <div className="mt-2 flex gap-1.5 text-[10px] text-faint">{perMonth.map(p => <span key={p.m} className="tabular flex-1 text-center">{p.m.slice(5)}/{p.m.slice(2, 4)}</span>)}</div>
+            <div className="mt-2 flex gap-1.5 text-[10px] text-faint">{perMonth.map(p => <span key={p.m} className="tabular flex-1 text-center">{dateOrder() === 'ymd' ? `${p.m.slice(2, 4)}-${p.m.slice(5)}` : `${p.m.slice(5)}/${p.m.slice(2, 4)}`}</span>)}</div>
             </div>
             <p className="mt-3 flex gap-4 text-xs text-muted">
               <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--accent)' }} />{t('Englisch')}</span>
