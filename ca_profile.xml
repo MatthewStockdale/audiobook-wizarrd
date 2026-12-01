@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<CommunityApplications>
+  <Profile>Template for AudioBook Wizarrd (ABW), an audiobook stack around Audiobookshelf: keeps your series complete, with requests, stats and its own player. Support: the Unraid forum thread or GitHub issues.</Profile>
+  <Icon>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/frontend/public/icon-512.png</Icon>
+  <WebPage>https://github.com/moritzfrey95-beep/audiobook-wizarrd</WebPage>
+  <!-- Forum: add the support thread URL here once it exists -->
+</CommunityApplications>

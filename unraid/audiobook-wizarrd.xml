@@ -12,6 +12,11 @@
   <WebUI>http://[IP]:[PORT:8790]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/unraid/audiobook-wizarrd.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/frontend/public/icon-512.png</Icon>
+  <Requires>A running Audiobookshelf server (URL and API key are asked in the setup wizard). Prowlarr and a download client are optional, only for automatic searching.</Requires>
+  <Screenshot>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/docs/screenshots/series.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/docs/screenshots/detail.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/docs/screenshots/wizard.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/docs/screenshots/stats.png</Screenshot>
   <ExtraParams/>
   <PostArgs/>
   <Config Name="Web UI" Target="8790" Default="8790" Mode="tcp" Description="Port of the web interface" Type="Port" Display="always" Required="true" Mask="false">8790</Config>
