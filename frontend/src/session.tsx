@@ -7,3 +7,8 @@ export const useMe = () => useContext(MeContext)
 export const useAdmin = () => useContext(MeContext).role === 'admin'
 /** Sprachen mit eingerichteter Bibliothek; Sprachwahl erscheint nur bei mehreren. */
 export const useLangs = () => useContext(MeContext).langs
+
+// Audible-Store je Sprache (Einstellung des Servers), für Links auf die Produktseite
+let sites: Record<string, string> = { en: 'audible.com', de: 'audible.de' }
+export const setAudibleSites = (s?: Record<string, string>) => { if (s) sites = { ...sites, ...s } }
+export const audibleUrl = (lang: string, asin: string) => `https://www.${sites[lang] ?? sites.en}/pd/${asin}`

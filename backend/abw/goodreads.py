@@ -61,10 +61,26 @@ def _surnames(author: str) -> set[str]:
     return {db.norm(n.split()[-1]) for n in names if db.norm(n.split()[-1])}
 
 
+_STOP = {"the", "a", "an", "of", "and", "der", "die", "das", "und", "ein", "eine", "book", "band", "volume", "vol", "part", "teil"}
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9äöüß]+", (text or "").lower()) if w not in _STOP and not w.isdigit()}
+
+
+def _title_fits(title: str, found: str) -> bool:
+    """Mindestens die Hälfte der Wörter unseres Titels (vor «:» oder «(») steht im Goodreads-Titel samt Serie in
+    Klammern. Sonst trifft der Autoren-Nachname allein ein fremdes Buch (gleicher Nachname, mehr Bewertungen)."""
+    ours = _words(re.split(r"[:(\[]", title or "")[0]) or _words(title)
+    return not ours or len(ours & _words(found)) * 2 >= len(ours)
+
+
 def _pick(results: list[dict], author: str, title: str = "") -> dict | None:
-    """Treffer mit passendem Autor; bei mehreren Bänden der mit derselben Bandnummer, sonst der mit den meisten Bewertungen."""
+    """Treffer mit passendem Autor und Titel; bei mehreren Bänden der mit derselben Bandnummer, sonst der mit den
+    meisten Bewertungen."""
     surs = _surnames(author)
-    cand = [b for b in results if any(s in db.norm((b.get("author") or {}).get("name", "")) for s in surs)]
+    cand = [b for b in results if any(s in db.norm((b.get("author") or {}).get("name", "")) for s in surs)
+            and _title_fits(title, b.get("title") or "")]
     nums = set(re.findall(r"\d+", title))
     return max(cand, key=lambda b: (bool(nums) and nums <= set(re.findall(r"\d+", b.get("title") or "")),
                                     int(b.get("ratingsCount") or 0))) if cand else None
@@ -105,22 +121,24 @@ def wanted() -> list[tuple[str, str, str, str]]:
     now = datetime.now(timezone.utc)
     fresh = {r["key"]: (r["fetched_at"], r["value"]) for r in c.execute("SELECT key, fetched_at, value FROM cache WHERE key LIKE 'gr:%'")}
 
-    def due(lang: str, asin: str) -> bool:
+    def due(lang: str, asin: str, title: str) -> bool:
         got = fresh.get(_key(lang, asin))
         if not got:
             return True
+        if '"none"' not in got[1] and not _title_fits(title, json.loads(got[1]).get("title") or ""):
+            return True  # Treffer aus der Zeit vor der Titelprüfung, der nicht passt: neu suchen
         age = MISS_AGE_DAYS if '"none"' in got[1] else MAX_AGE_DAYS
         return got[0] < (now - timedelta(days=age)).isoformat()
 
     out, seen = [], set()
     for r in c.execute("SELECT DISTINCT b.lang, b.asin, b.title, b.author FROM user_progress p JOIN book b ON b.id=p.book_id"
                        " WHERE (p.finished=1 OR p.progress>=0.25) AND b.asin IS NOT NULL ORDER BY p.updated DESC"):
-        if audible.ASIN_OK.match(r["asin"]) and (r["lang"], r["asin"]) not in seen and due(r["lang"], r["asin"]):
+        if audible.ASIN_OK.match(r["asin"]) and (r["lang"], r["asin"]) not in seen and due(r["lang"], r["asin"], r["title"]):
             seen.add((r["lang"], r["asin"]))
             out.append((r["lang"], r["asin"], r["title"], r["author"] or ""))
     row = c.execute("SELECT value FROM cache WHERE key='gr:wanted'").fetchone()
     for lang, asin, title, author in json.loads(row["value"]) if row else []:
-        if (lang, asin) not in seen and due(lang, asin):
+        if (lang, asin) not in seen and due(lang, asin, title):
             seen.add((lang, asin))
             out.append((lang, asin, title, author))
     return out

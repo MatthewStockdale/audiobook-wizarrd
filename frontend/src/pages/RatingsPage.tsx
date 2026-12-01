@@ -136,7 +136,7 @@ function TagsTab() {
             <section key={tx.tag} className="overflow-hidden rounded-xl border border-line bg-surface">
               <header className="flex items-baseline justify-between gap-2 border-b border-line bg-surface-2 px-4 py-2">
                 <h2 className={`font-semibold ${tx.generic ? 'text-muted' : ''}`}>{tx.tag}</h2>
-                <span className="text-xs text-muted tabular">{[tx.series && (tx.series === 1 ? t('1 Serie') : t('{{v0}} Serien', { v0: tx.series })), tx.count - tx.series && (tx.count - tx.series === 1 ? t('1 Buch') : t('{{v0}} Bücher', { v0: tx.count - tx.series }))].filter(Boolean).join(' · ')} · Ø {tx.average.toLocaleString(locale())} ★</span>
+                <span className="text-xs text-muted tabular">{[tx.series && (tx.series === 1 ? t('1 Serie') : t('{{v0}} Serien', { v0: tx.series })), tx.count - tx.series && (tx.count - tx.series === 1 ? t('1 Buch') : t('{{v0}} Bücher', { v0: tx.count - tx.series }))].filter(Boolean).join(' · ')} · <span title={t('Durchschnitt deiner Sterne')}>{t('Ø {{v0}} ★', { v0: tx.average.toLocaleString(locale()) })}</span></span>
               </header>
               <ol>
                 {(all ? tx.entries : tx.entries.slice(0, 5)).map((e, i) => {

@@ -1741,5 +1741,10 @@
  "Hell oder dunkel, Sprache, Datum und Uhrzeit": "Light or dark, language, date and time",
  "Datum und Uhrzeit": "Date and time",
  "So zeigt ABW Daten und Uhrzeiten an, auch in Meldungen. Das ist der Standard für alle Benutzer; jeder kann ihn später unter Einstellungen, Darstellung für sich ändern.": "How ABW shows dates and times, notifications included. This is the default for all users; anyone can change it for themselves later under Settings, Appearance.",
- "Sanft ausblenden": "Fade out"
+ "Sanft ausblenden": "Fade out",
+ "Durchschnitt deiner Sterne": "Average of your ratings",
+ "Ø {{v0}} ★": "avg {{v0}} ★",
+ "Audible-Store der deutschen Bibliothek": "Audible store of the German library",
+ "Audible-Store der englischen Bibliothek": "Audible store of the English library",
+ "Derselbe Store wie beim Match in Audiobookshelf": "The same store Audiobookshelf matches against"
 }

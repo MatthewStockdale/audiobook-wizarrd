@@ -152,6 +152,7 @@ def series_children(lang: str, series_asin: str) -> tuple[str | None, list[dict]
 NO_SERIES = {
     "single": "Audible führt diese Bücher in keiner Serie (Einzelbücher)",
     "absent": "Keines dieser Bücher ist bei Audible zu finden",
+    "store": "Audible kennt diese Serie im eingestellten Store nicht",
 }
 
 
@@ -173,6 +174,8 @@ def sync_edition(edition_id: int) -> str:
                     pass
                 raise LookupError(NO_SERIES[kind])
         _, children = series_children(lang, asin)
+        if not children:  # Serie in diesem Store unbekannt (etwa nach Wechsel des Stores): fehlende Bände nicht verwerfen
+            raise LookupError(NO_SERIES["store"])
         _merge(c, ed, asin, children)
         fill_runtimes(c, edition_id, lang)
         c.execute("UPDATE edition SET audible_asin=?, synced_at=?, sync_error=NULL, kind=NULL WHERE id=?", (asin, _now(), edition_id))
@@ -287,6 +290,16 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
         # Band mit laufendem Download bleibt, bis der Download fertig ist; von Hand gewünschte Bände bleiben immer
         if b["asin"] not in keep and b["id"] not in busy and not b["wanted"]:
             c.execute("DELETE FROM book WHERE id=?", (b["id"],))
+
+
+def region_changed(lang: str) -> int:
+    """Anderer Audible-Store für eine Sprache: Serien-ASINs gelten je Store, darum die Fassungen dieser Sprache neu
+    zuordnen lassen (über die ASINs der Bücher im Bestand). Der nächste Serienabgleich holt alle zuerst."""
+    c = db.conn()
+    c.execute("UPDATE edition SET synced_at=NULL WHERE lang=?", (lang,))
+    # Fassungen mit Büchern im Bestand neu zuordnen; über Entdecken hinzugefügte ohne Bestand behalten ihre Serie
+    return c.execute("UPDATE edition SET audible_asin=NULL, kind=NULL, sync_error=NULL WHERE lang=?"
+                     " AND EXISTS (SELECT 1 FROM book b WHERE b.edition_id=edition.id AND b.owned=1)", (lang,)).rowcount
 
 
 ENDED_AGE_DAYS = 30  # beendete Serien: nur noch monatlich, falls der Autor doch weiterschreibt

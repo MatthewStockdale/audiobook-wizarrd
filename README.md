@@ -454,6 +454,11 @@ ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (
 | **ntfy** / **webhook** | optional | notifications (browser push works without) | wizard / `NTFY_*`, `ABW_WEBHOOK_URL` |
 | **FlareSolverr** | optional | Goodreads genres, some extensions | wizard / `FLARESOLVERR_URL` |
 
+**Audible store:** ABW checks the English library against audible.com and the German one against audible.de. If
+Audiobookshelf matches your library against another store (e.g. audible.co.uk), pick the same store per library under
+*Settings → Connections → Libraries* or set `AUDIBLE_REGION_EN=uk` (us, uk, ca, au, de, fr, it, es, in, jp). ASINs differ
+between stores, so after a change ABW matches the series of that library again.
+
 Secrets can be passed as files (`*_HOST_FILE` in `.env`, mounted read-only) or entered in the UI.
 They are never sent back to the browser.
 

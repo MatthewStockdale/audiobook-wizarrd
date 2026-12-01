@@ -150,3 +150,17 @@ def test_oberflaeche_formatiert_daten_nur_ueber_dates_ts():
     hits = [f"{f.relative_to(src)}:{i}" for f in src.rglob("*.ts*") if f.name != "dates.ts"
             for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1) if pattern.search(line)]
     assert hits == []
+
+
+def test_serienliste_genres_und_tags_auf_englisch():
+    """GitHub #7: Serienliste, Hinweis «keine Serie» sowie Genre- und Tag-Namen kommen auf Englisch an."""
+    from abw import audible, i18n
+    from abw.api import TRANSLATE
+    assert all(TRANSLATE.match(p) for p in ("/api/series", "/api/singles", "/api/singles/x", "/api/library/tags"))
+    assert i18n.tr("Terry Pratchett – Einzelbücher", "en") == "Terry Pratchett – standalone books"
+    for text in audible.NO_SERIES.values():
+        assert i18n.tr(text, "en") != text
+    tree = i18n.tr_tree({"series": {"1": {"genres": ["Belletristik", "Fantasy"], "tags": ["Drachen", "LitRPG"]}},
+                         "sync_error": audible.NO_SERIES["single"]}, "en")
+    assert tree["series"]["1"] == {"genres": ["Literature & Fiction", "Fantasy"], "tags": ["Dragons", "LitRPG"]}
+    assert tree["sync_error"].startswith("Audible does not list")

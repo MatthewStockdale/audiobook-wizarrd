@@ -6,6 +6,7 @@ import { Badge, Cover, Empty, ErrorBox, LangTag, Page, SkeletonGrid } from '../u
 import { locale, t } from '../i18n'
 import { play as startPlayer } from '../player/store'
 import { openPlayer } from '../player/host'
+import { audibleUrl } from '../session'
 
 interface TBook {
   id: number; title: string; sequence: string | null; author: string | null; narrator: string | null; runtime_min: number | null
@@ -146,7 +147,7 @@ function Picks({ onChange }: { onChange: () => void }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">
                     {p.series_id ? <Link to={`/serie/${p.series_id}`} className="hover:text-accent">{p.series ?? p.title}</Link>
-                      : <a href={`https://www.audible.${p.lang === 'de' ? 'de' : 'com'}/pd/${p.asin}`} target="_blank" rel="noreferrer" className="hover:text-accent">{p.series ?? p.title}</a>}
+                      : <a href={audibleUrl(p.lang, p.asin)} target="_blank" rel="noreferrer" className="hover:text-accent">{p.series ?? p.title}</a>}
                   </p>
                   <p className="truncate text-xs text-muted">{[p.author, p.series && fmtSeriesSize(p.series_books, p.series_min), p.rating && t('★ {{v0}}', { v0: p.rating.toLocaleString(locale()) })].filter(Boolean).join(' · ')}</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

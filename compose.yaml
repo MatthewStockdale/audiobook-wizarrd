@@ -22,6 +22,8 @@ services:
       ABS_API_KEY_FILE: /run/secrets/abs_api_key
       ABS_LIBRARY_EN: ${ABS_LIBRARY_EN:-}
       ABS_LIBRARY_DE: ${ABS_LIBRARY_DE:-}
+      AUDIBLE_REGION_EN: ${AUDIBLE_REGION_EN:-}
+      AUDIBLE_REGION_DE: ${AUDIBLE_REGION_DE:-}
       # Quelle Usenet: Suche über Prowlarr, Download über SABnzbd
       PROWLARR_URL: ${PROWLARR_URL:-}
       PROWLARR_API_KEY_FILE: /run/secrets/prowlarr_api_key

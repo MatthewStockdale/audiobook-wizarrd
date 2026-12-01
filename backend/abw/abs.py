@@ -285,7 +285,6 @@ def scan_all(progress=lambda msg: None) -> str:
     return "Scan angestossen: " + ", ".join(done)
 
 
-PROVIDER = {"en": "audible", "de": "audible.de"}
 MATCH_BATCH = 40  # je Lauf, damit der erste Nachhol-Lauf die anderen Aufgaben nicht lange aufhält
 
 
@@ -377,7 +376,7 @@ def match_imported(progress=lambda msg: None) -> str:
                 keep = {"series": [{"name": se["name"], "sequence": se.get("sequence")} for se in md.get("series") or []],
                         "asin": md.get("asin") or b["asin"]}
                 c.execute("UPDATE book SET abs_match=? WHERE id=?", (PENDING + json.dumps(keep, ensure_ascii=False), b["id"]))
-                res = http.post(f"{item}/match", json={"provider": PROVIDER[b["lang"]], "asin": keep["asin"],
+                res = http.post(f"{item}/match", json={"provider": config.ABS_PROVIDER[b["lang"]], "asin": keep["asin"],
                                                        "overrideCover": True, "overrideDetails": True}).raise_for_status().json()
                 if res.get("warning"):  # nichts geändert
                     failed += 1

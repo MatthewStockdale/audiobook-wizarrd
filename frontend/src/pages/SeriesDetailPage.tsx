@@ -6,7 +6,7 @@ import { Badge, Button, Cover, ErrorBox, LangTag, Page, Section, ask, shownFlags
 import { SearchDialog } from '../SearchDialog'
 import { Switch } from '../Automation'
 import { FollowButton } from '../Follow'
-import { useAdmin } from '../session'
+import { audibleUrl, useAdmin } from '../session'
 import { StarText, Stars } from '../Stars'
 import { ToReadButton, ToReadKeys } from '../ToRead'
 import { locale, t } from '../i18n'
@@ -135,7 +135,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
   const autoSt = useData<{ running: boolean; result: string | null; text: string }>(autoRun ? `/books/${b.id}/autosearch` : null, 2000).data
   const autoBusy = autoRun && (!autoSt || autoSt.running)
   const startAuto = async () => { await api(`/books/${b.id}/autosearch`, { method: 'POST' }); setAutoRun(true) }
-  const link = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : b.asin ? `https://www.audible.${lang === 'de' ? 'de' : 'com'}/pd/${b.asin}` : null
+  const link = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : b.asin ? audibleUrl(lang, b.asin) : null
   return (
     <li className={`flex gap-3 rounded-xl border border-line bg-surface p-3 ${b.state === 'owned' ? '' : 'border-dashed'}`}>
       {b.state === 'owned' && b.abs_item_id ? (

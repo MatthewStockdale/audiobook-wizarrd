@@ -140,6 +140,8 @@ for f in (repo / "backend/abw").glob("*.py"):
                       and k.value in ("name", "text", "why", "hint", "error", "message", "reason", "note", "label", "description", "title")]
         elif isinstance(node, ast.Assign):
             cands.append(node.value)
+            if isinstance(node.value, ast.Dict):  # Meldungstabellen wie NO_SERIES = {"single": "…"}
+                cands += node.value.values
         for c in cands:
             if isinstance(c, ast.IfExp):
                 c2 = [c.body, c.orelse]

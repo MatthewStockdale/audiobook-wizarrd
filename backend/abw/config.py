@@ -10,8 +10,13 @@ DATA_DIR = Path(os.environ.get("ABW_DATA_DIR", "./data"))
 DB_PATH = DATA_DIR / "abw.db"
 STATIC_DIR = Path(os.environ.get("ABW_STATIC_DIR", "../frontend/dist"))
 
-MARKETPLACE = {"en": "https://api.audible.com", "de": "https://api.audible.de"}
 AUDIBLE_LANG = {"en": "english", "de": "german"}
+# Audible-Stores: Kürzel -> (Domäne, Provider in Audiobookshelf). ASINs gelten je Store; die Wahl sollte zum Match der
+# Bibliothek in Audiobookshelf passen.
+REGIONS = {"us": ("audible.com", "audible"), "uk": ("audible.co.uk", "audible.uk"), "ca": ("audible.ca", "audible.ca"),
+           "au": ("audible.com.au", "audible.au"), "de": ("audible.de", "audible.de"), "fr": ("audible.fr", "audible.fr"),
+           "it": ("audible.it", "audible.it"), "es": ("audible.es", "audible.es"), "in": ("audible.in", "audible.in"),
+           "jp": ("audible.co.jp", "audible.jp")}
 
 
 @dataclass(frozen=True)
@@ -31,6 +36,8 @@ FIELDS: dict[str, Field] = {
     "LIBRARY_EN_ROOT": Field("LIBRARY_EN_ROOT", "path", "/library-root/audiobooks-en", "library"),
     "LIBRARY_DE_ROOT": Field("LIBRARY_DE_ROOT", "path", "/library-root/audiobooks-de", "library"),
     "LIBRARY_TRASH": Field("LIBRARY_TRASH", "path", "/library-root/.abw-trash", "library"),
+    "AUDIBLE_REGION_EN": Field("AUDIBLE_REGION_EN", "region", "us", "library"),
+    "AUDIBLE_REGION_DE": Field("AUDIBLE_REGION_DE", "region", "de", "library"),
     "IMPORT_ENABLED": Field("ABW_IMPORT_ENABLED", "bool", "0", "library"),
     "IMPORT_HARDLINK": Field("ABW_IMPORT_HARDLINK", "bool", "0", "library"),  # Hardlink statt Kopie, Rückfall auf Kopie
     # Ordnerstruktur beim Ablegen (siehe folders.py)
@@ -79,6 +86,8 @@ def _env(f: Field) -> str:
         if path and Path(path).is_file():
             return Path(path).read_text().strip()
         return os.environ.get(f.env, "")
+    if f.kind == "region":  # Compose setzt leere Variablen; dann gilt der Grundwert, auch in der Anzeige
+        return os.environ.get(f.env) or f.default
     return os.environ.get(f.env, f.default)
 
 
@@ -112,6 +121,8 @@ def _typed(name: str, text: str):
     if kind == "scheme":  # ungültiges Schema (etwa von Hand in .env): Grundschema, damit die Ablage nicht scheitert
         from . import folders
         return text.strip() if not folders.problem(text, single=name == "FOLDER_SINGLE") else FIELDS[name].default
+    if kind == "region":
+        return text.strip().lower() if text.strip().lower() in REGIONS else FIELDS[name].default
     if kind == "float":
         try:
             return float(text)
@@ -143,6 +154,10 @@ def reload(conn=None) -> None:
     g["WHISPER_CACHE"] = str(g["WHISPER_CACHE"] or "")
     g["ABS_LIBRARIES"] = {"en": g["ABS_LIBRARY_EN"], "de": g["ABS_LIBRARY_DE"]}  # Sprache -> Bibliotheks-ID
     g["LIBRARY_ROOT"] = {"en": g["LIBRARY_EN_ROOT"], "de": g["LIBRARY_DE_ROOT"]}
+    region = {"en": g["AUDIBLE_REGION_EN"], "de": g["AUDIBLE_REGION_DE"]}
+    g["AUDIBLE_SITE"] = {lang: REGIONS[r][0] for lang, r in region.items()}  # für Links auf die Audible-Seite
+    g["MARKETPLACE"] = {lang: f"https://api.{REGIONS[r][0]}" for lang, r in region.items()}
+    g["ABS_PROVIDER"] = {lang: REGIONS[r][1] for lang, r in region.items()}
     # Sprachen in Gebrauch: die mit einer Bibliothek. Ohne jede Bibliothek (frische Installation) beide, damit
     # Entdecken und Suche im Audible-Katalog schon gehen.
     g["LANGS"] = [lang for lang in ("en", "de") if g["ABS_LIBRARIES"][lang]] or ["en", "de"]

@@ -122,7 +122,8 @@ def needed(to: str | None = None, date_order: str | None = None) -> bool:
 # Felder in API-Antworten, die Meldungen enthalten (Aufgaben, Prüfgründe, Trefferbewertung, Quellen, Hörverlauf).
 # Titel, Autoren und Serien stehen in anderen Feldern und bleiben unberührt.
 FIELDS = {"name", "description", "message", "text", "error", "why", "hint", "progress", "reason", "detail", "note",
-          "weekday", "labels", "label", "plan_text", "status_text"}
+          "weekday", "labels", "label", "plan_text", "status_text", "sync_error",
+          "genres", "tags", "tag"}
 
 
 def tr_tree(obj, to: str | None = None, date_order: str | None = None):

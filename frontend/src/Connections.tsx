@@ -21,6 +21,10 @@ const tc = (v: Record<string, string>) => (v.TORRENT_CLIENT || 'qbittorrent').to
 const debrid = (v: Record<string, string>) => ['realdebrid', 'torbox'].includes(tc(v))
 export interface Group { key: string; title: string; text: string; test?: string; fields: Def[]; optional?: boolean; libraries?: boolean }
 
+// Audible-Stores wie in Audiobookshelf; ASINs gelten je Store
+const REGIONS = [['us', 'audible.com'], ['uk', 'audible.co.uk'], ['ca', 'audible.ca'], ['au', 'audible.com.au'], ['de', 'audible.de'],
+  ['fr', 'audible.fr'], ['it', 'audible.it'], ['es', 'audible.es'], ['in', 'audible.in'], ['jp', 'audible.co.jp']].map(([value, label]) => ({ value, label }))
+
 /** Verbindungen in der Reihenfolge des Wizards. Ordner sind immer Pfade aus Sicht von ABW (im Container). */
 export const GROUPS: Group[] = [
   {
@@ -38,6 +42,8 @@ export const GROUPS: Group[] = [
       { name: 'ABS_LIBRARY_DE', label: t('Deutsche Bibliothek'), type: 'library' },
       { name: 'LIBRARY_EN_ROOT', label: t('Ordner der englischen Bibliothek'), hint: t('Pfad in ABW, auf denselben Ordner wie in Audiobookshelf eingebunden'), when: v => !!v.ABS_LIBRARY_EN },
       { name: 'LIBRARY_DE_ROOT', label: t('Ordner der deutschen Bibliothek'), hint: t('Pfad in ABW, auf denselben Ordner wie in Audiobookshelf eingebunden'), when: v => !!v.ABS_LIBRARY_DE },
+      { name: 'AUDIBLE_REGION_EN', label: t('Audible-Store der englischen Bibliothek'), type: 'select', options: REGIONS, hint: t('Derselbe Store wie beim Match in Audiobookshelf'), when: v => !!v.ABS_LIBRARY_EN },
+      { name: 'AUDIBLE_REGION_DE', label: t('Audible-Store der deutschen Bibliothek'), type: 'select', options: REGIONS, hint: t('Derselbe Store wie beim Match in Audiobookshelf'), when: v => !!v.ABS_LIBRARY_DE },
       { name: 'LIBRARY_TRASH', label: t('Papierkorb'), hint: t('Auf derselben Platte wie die Bibliotheken') },
       { name: 'IMPORT_ENABLED', label: t('ABW darf Bücher in die Bibliothek legen'), type: 'checkbox' },
       { name: 'IMPORT_HARDLINK', label: t('Hardlinks statt Kopien, wenn Downloads und Bibliothek auf derselben Platte liegen'), type: 'checkbox' },

@@ -68,3 +68,26 @@ def test_pseudonym_und_richtiger_band():
     mol = [{"bookId": "9", "title": "Mother of Learning: ARC 3", "author": {"name": "Domagoj Kurmaić"}, "ratingsCount": 9027}]
     assert goodreads._pick(mol, "Nobody103, Domagoj Kurmaic", "Mother of Learning Arc 3")["bookId"] == "9"
     assert goodreads._pick(mol, "Jemand Anderes", "Mother of Learning Arc 3") is None
+
+
+def test_nachname_allein_reicht_nicht():
+    """GitHub #4: ein Buch mit gleichem Autoren-Nachnamen, aber anderem Titel liefert keine Genres."""
+    res = [{"bookId": "7", "title": "Reborn in Another World (Isekai Tales, #1)", "author": {"name": "Sam Greaney"}, "ratingsCount": 90000},
+           {"bookId": "8", "title": "The Gray Man (Court Gentry, #1)", "author": {"name": "Mark Greaney"}, "ratingsCount": 40000}]
+    assert goodreads._pick(res, "Mark Greaney", "The Gray Man")["bookId"] == "8"
+    assert goodreads._pick(res[:1], "Mark Greaney", "The Gray Man") is None
+    lotr = [{"bookId": "3", "title": "The Fellowship of the Ring (The Lord of the Rings, #1)", "author": {"name": "J.R.R. Tolkien"}, "ratingsCount": 1}]
+    assert goodreads._pick(lotr, "J. R. R. Tolkien", "The Lord of the Rings")["bookId"] == "3"  # Serie in Klammern zählt
+
+
+def test_alter_fremder_treffer_wird_neu_gesucht():
+    db.init()
+    c = db.conn()
+    for t in ("cache", "user_progress", "book"):
+        c.execute(f"DELETE FROM {t}")
+    now = "2099-01-01T00:00:00+00:00"
+    for asin, found in (("B0GRAYMAN1", "Reborn in Another World (Isekai Tales, #1)"), ("B0GRAYMAN2", "On Target (Court Gentry, #2)")):
+        c.execute("INSERT INTO cache VALUES(?,?,?)", (f"gr:en:{asin}", json.dumps({"title": found, "genres": ["Isekai"]}), now))
+    goodreads.remember_wanted([{"lang": "en", "asin": "B0GRAYMAN1", "title": "The Gray Man", "author": "Mark Greaney"},
+                               {"lang": "en", "asin": "B0GRAYMAN2", "title": "On Target", "author": "Mark Greaney"}])
+    assert [w[1] for w in goodreads.wanted()] == ["B0GRAYMAN1"]

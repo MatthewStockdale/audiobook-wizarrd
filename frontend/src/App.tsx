@@ -30,7 +30,7 @@ import { accountSettings } from './player/store'
 import { DownloadsPage } from './player/offline'
 import { NotificationBell } from './Notifications'
 import { SetupWizard, type SetupState } from './SetupWizard'
-import { MeContext, useAdmin, useMe, type Me } from './session'
+import { MeContext, setAudibleSites, useAdmin, useMe, type Me } from './session'
 import { Count, DialogHost, Empty, tabClass } from './ui'
 import { setUiLang, t, uiLang } from './i18n'
 import { syncPushLang } from './pushLang'
@@ -120,6 +120,7 @@ export default function App() {
     if (st.authenticated && st.role !== 'user') fetch('/api/setup').then(r => r.ok ? r.json() : null).then(setSetup).catch(() => setSetup(null))
     if (st.authenticated) setDateTimeFormat(st.date_format, st.time_format)
     if (st.authenticated) accountSettings(st.player_settings)
+    if (st.authenticated) setAudibleSites(st.audible_sites)
     if (st.authenticated) setMe({ id: st.id ?? 1, user: st.user ?? null, role: st.role === 'user' ? 'user' : 'admin', langs: st.langs?.length ? st.langs : ['en', 'de'] })
     setSignedIn(st.authenticated)
   }).catch(() => setSignedIn(true))

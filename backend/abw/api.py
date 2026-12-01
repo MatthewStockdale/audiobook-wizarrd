@@ -429,9 +429,9 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 
 # Antworten mit Meldungen aus dem Backend (Aufgaben, Prüfen, Suche, Quellen, Hörverlauf) in der Sprache der Oberfläche
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
-TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|series/\d+.*|singles/.+|books/\d+/.+|cleanup.*|convert.*"
+TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
                        r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
-                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/wished|authors.*)$")
+                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*)$")
 
 
 @app.middleware("http")
@@ -514,7 +514,7 @@ def auth_state(request: Request):
     u = me(request)
     return {"enabled": on, "authenticated": bool(u), "user": u["name"] if u else None, "role": u["role"] if u else None,
             "id": u["id"] if u else None, "langs": config.LANGS,
-            **({**_display(u["id"]), "player_settings": _player_settings(u["id"])} if u else {})}
+            **({**_display(u["id"]), "player_settings": _player_settings(u["id"]), "audible_sites": config.AUDIBLE_SITE} if u else {})}
 
 
 def _player_settings(user_id: int) -> dict | None:
@@ -1097,10 +1097,18 @@ def config_put(body: ConfigSave):
                 raise HTTPException(400, f"{name}: nur Zahlen mit Komma getrennt")
             if f.kind == "path" and value and not value.startswith("/"):
                 raise HTTPException(400, f"{name}: Pfad muss mit / beginnen")
+            if f.kind == "region" and value and value.lower() not in config.REGIONS:
+                raise HTTPException(400, f"{name}: unbekannter Audible-Store")
             if f.kind == "scheme" and (err := folders.problem(value, single=name == "FOLDER_SINGLE")):
                 raise HTTPException(400, i18n.tr(err))
         vals[name] = value
+    before = {lang: getattr(config, f"AUDIBLE_REGION_{lang.upper()}") for lang in ("en", "de")}
     config.save(db.conn(), vals)
+    changed = [lang for lang in before if getattr(config, f"AUDIBLE_REGION_{lang.upper()}") != before[lang]]
+    for lang in changed:
+        audible.region_changed(lang)
+    if changed:
+        tasks.request("series")
     return _config_view()
 
 

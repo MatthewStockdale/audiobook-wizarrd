@@ -5,7 +5,7 @@ import { api, fmtDate, fmtRuntime, fmtSeriesSize, useData } from '../api'
 import { Cover, Empty, ErrorBox, GRID, LangTag, Page, SkeletonGrid, Tabs, tell } from '../ui'
 import { FilterButton, FilterGroup } from '../FilterButton'
 import { WatchButton } from '../Watch'
-import { useLangs } from '../session'
+import { audibleUrl, useLangs } from '../session'
 import { DiscoverToReadButton, ToReadAsins } from '../ToRead'
 import { locale, t } from '../i18n'
 
@@ -65,7 +65,7 @@ const ALL_KNOWN = <Empty title={t('Alles ausgeblendet')} text={t('Unter «Filter
 /** Karte eines Vorschlags. `asSeries`: eine Serie erscheint als Serie mit Bandzahl. */
 function ItemCard({ i, asSeries = false }: { i: Item; asSeries?: boolean }) {
   const series = asSeries && !!i.series
-  const audibleUrl = `https://www.audible.${i.lang === 'de' ? 'de' : 'com'}/pd/${i.asin}`
+  const productUrl = audibleUrl(i.lang, i.asin)
   return (
     <li className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
       <div className="relative">
@@ -86,13 +86,13 @@ function ItemCard({ i, asSeries = false }: { i: Item; asSeries?: boolean }) {
           <>
             {i.series_id
               ? <Link to={`/serie/${i.series_id}`} className="line-clamp-2 text-sm font-semibold leading-snug hover:text-accent">{i.series}</Link>
-              : <a href={audibleUrl} target="_blank" rel="noreferrer" className="line-clamp-2 text-sm font-semibold leading-snug hover:text-accent">{i.series}</a>}
+              : <a href={productUrl} target="_blank" rel="noreferrer" className="line-clamp-2 text-sm font-semibold leading-snug hover:text-accent">{i.series}</a>}
             <p className="truncate text-xs text-muted">{i.author}</p>
             {(i.series_books || i.series_min) ? <p className="tabular text-xs text-muted">{fmtSeriesSize(i.series_books, i.series_min)}</p> : null}
           </>
         ) : (
           <>
-            <a href={audibleUrl} target="_blank" rel="noreferrer"
+            <a href={productUrl} target="_blank" rel="noreferrer"
               className="line-clamp-2 text-sm font-semibold leading-snug hover:text-accent">{i.title}</a>
             <p className="truncate text-xs text-muted">{i.author}</p>
           </>
