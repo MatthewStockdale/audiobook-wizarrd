@@ -1,4 +1,5 @@
 import gzip
+import ipaddress
 import json
 import os
 import re
@@ -405,11 +406,28 @@ LOCAL_HOST = re.compile(r"^(localhost|\[[0-9a-f:]+\]|\d{1,3}(\.\d{1,3}){3}|[a-z0
 NO_PASSWORD = "ABW ist von aussen erst erreichbar, wenn ein Passwort gesetzt ist. Lege es im Heimnetz oder über Tailscale unter Einstellungen fest, oder auf dem Server mit «docker exec -it audiobook-wizarrd abw-admin create <Name>»."
 
 
+# Gültiger Host-Kopf: Name oder IPv4 bzw. [IPv6], optional mit Port. Alles andere (etwa «/», «?», «@») lehnt ABW ab,
+# weil Starlette den Host in request.url einbaut und ein präparierter Host sonst den Pfad verfälschen könnte.
+VALID_HOST = re.compile(r"^([a-z0-9-]+(\.[a-z0-9-]+)*\.?|\[[0-9a-f:.]+\])(:\d{1,5})?$", re.I)
+TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+
+
+def near(ip: str) -> bool | None:
+    """Liegt die Gegenstelle im Heimnetz, auf dem Server oder im Tailnet? None, wenn keine IP-Adresse bekannt ist."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    return a.is_private or a.is_loopback or a.is_link_local or (a.version == 4 and a in TAILSCALE)
+
+
 def external(request: Request) -> bool:
     """Kommt die Anfrage über einen Reverse Proxy oder eine öffentliche Adresse? Im Zweifel ja."""
     h = request.headers
     return any(k in h for k in ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded", "via")) \
-        or not LOCAL_HOST.match(h.get("host", ""))
+        or not LOCAL_HOST.match(h.get("host", "")) or near(request.client.host if request.client else "") is False
 
 
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
@@ -438,7 +456,7 @@ TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|
 async def translate_messages(request: Request, call_next):
     response = await call_next(request)
     if not i18n.needed(i18n.pick(request.headers.get("x-abw-lang")), i18n.pick_order(request.headers.get("x-abw-date"))) \
-            or not TRANSLATE.match(request.url.path) \
+            or not TRANSLATE.match(request.scope["path"]) \
             or not response.headers.get("content-type", "").startswith("application/json"):
         return response
     body = b"".join([chunk async for chunk in response.body_iterator])
@@ -452,7 +470,9 @@ async def translate_messages(request: Request, call_next):
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    path = request.url.path
+    if not VALID_HOST.match(request.headers.get("host", "localhost")):
+        return JSONResponse({"detail": i18n.tr("Ungültige Serveradresse in der Anfrage.")}, status_code=400)
+    path = request.scope["path"]  # der Pfad, den das Routing nimmt; request.url.path baut den Host mit ein
     request.state.user = dict(auth.OPEN_USER)
     i18n.lang.set(i18n.pick(request.headers.get("x-abw-lang")))
     i18n.order.set(i18n.pick_order(request.headers.get("x-abw-date")))

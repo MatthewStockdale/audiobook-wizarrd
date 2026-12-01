@@ -77,3 +77,42 @@ def test_sperre_nach_fuenf_fehlversuchen(client):
     for _ in range(5):
         assert client.post("/api/auth/login", json={"user": "max", "password": "falsch falsch"}).status_code == 401
     assert client.post("/api/auth/login", json={"user": "max", "password": "ein langes passwort"}).status_code == 429
+
+
+def test_praeparierter_host_umgeht_die_anmeldung_nicht(client):
+    """Starlette baut den Host in request.url ein; ein Host wie «x/api/auth/x?» darf den geprüften Pfad nicht verfälschen."""
+    client.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"})
+    client.cookies.clear()
+    assert client.get("/api/settings").status_code == 401
+    for host in ("x/api/auth/x?", "x/api/invite/x#", "a@b", "x/api/calendar.ics?"):
+        assert client.get("/api/settings", headers={"Host": host}).status_code in (400, 401)
+    assert client.get("/api/settings", headers={"Host": "x/api/auth/x?"}).status_code == 400
+
+
+def test_ohne_passwort_oeffentliche_gegenstelle_gesperrt(client):
+    """Ein lokal wirkender Host reicht nicht, wenn die Verbindung von einer öffentlichen Adresse kommt."""
+    with TestClient(app, client=("81.6.40.1", 40000)) as fremd:
+        assert fremd.get("/api/review/count", headers={"Host": "localhost:8790"}).status_code == 403
+    for ip in ("192.168.1.20", "10.0.0.3", "172.18.0.1", "100.101.102.103", "127.0.0.1", "::1", "fd7a:115c:a1e0::1"):
+        with TestClient(app, client=(ip, 40000)) as nah:
+            assert nah.get("/api/review/count", headers={"Host": "server:8790"}).status_code == 200, ip
+
+
+def test_schluessel_geloeschter_benutzer_gehen_nicht_auf_neue_konten_ueber(client):
+    client.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"})
+    uid = auth.create("eva", "noch ein langes passwort", "admin")
+    key = auth.create_api_key(uid, "assistent")
+    assert client.get("/api/settings", headers={"X-Api-Key": key}).status_code == 200
+    auth.delete(uid)
+    assert db.conn().execute("SELECT COUNT(*) FROM user_token WHERE user_id=?", (uid,)).fetchone()[0] == 0
+    neu = auth.create("tom", "drittes langes passwort", "admin")
+    assert neu > uid  # Nummer wird nicht wieder vergeben
+    assert client.get("/api/settings", headers={"X-Api-Key": key}).status_code == 401
+
+
+def test_verwaiste_schluessel_beim_start_entfernt(client):
+    client.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"})
+    c = db.conn()
+    c.execute("INSERT INTO user_token(user_id, kind, token_hash, created) VALUES(99, 'api', 'verwaist', '2026-01-01')")
+    db.init()
+    assert c.execute("SELECT COUNT(*) FROM user_token WHERE token_hash='verwaist'").fetchone()[0] == 0

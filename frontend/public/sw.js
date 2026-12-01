@@ -55,9 +55,11 @@ async function prune(html) {
 
 self.addEventListener('fetch', e => {
   const req = e.request
-  if (req.method !== 'GET' || req.headers.has('range')) return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
+  // An- oder Abmelden: der Vorrat gehört zum bisherigen Konto, auch wenn die Seite die Meldung «clear» nicht mehr schickt
+  if (req.method === 'POST' && /^\/api\/auth\/(login|logout)$/.test(url.pathname)) { e.waitUntil(caches.delete(DATA)); return }
+  if (req.method !== 'GET' || req.headers.has('range')) return
   if (req.mode === 'navigate' && !/^\/(api|app)\//.test(url.pathname)) {
     e.respondWith(fresh(req, SHELL, '/').then(async r => {
       if (r.ok && r.headers.get('content-type')?.includes('text/html')) r.clone().text().then(prune).catch(() => {})

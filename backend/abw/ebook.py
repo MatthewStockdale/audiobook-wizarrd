@@ -408,6 +408,8 @@ def read_meta(path: Path) -> dict:
         raise ValueError("Die Datei ist kein EPUB")
     with zipfile.ZipFile(path) as z:
         try:
+            if z.getinfo("META-INF/container.xml").file_size > 100_000:
+                raise ValueError("Das EPUB ist beschädigt")
             box = z.read("META-INF/container.xml")
             if b"<!ENTITY" in box.upper():
                 raise ValueError("Das EPUB ist beschädigt")

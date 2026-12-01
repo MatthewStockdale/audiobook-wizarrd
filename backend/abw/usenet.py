@@ -152,6 +152,17 @@ def known(guid: str) -> bool:
     return guid in _releases
 
 
+def _origin(url: str) -> tuple:
+    """Schema, Host und Port: nur bei gleichem Ursprung geht der Prowlarr-Schlüssel mit (ein Textanfang wie
+    «http://prowlarr:9696» passt auch auf «http://prowlarr:9696.example.com»)."""
+    u = urlsplit(url)
+    try:
+        port = u.port
+    except ValueError:  # etwa «host:9696.example.com»: kein Ursprung, dem der Schlüssel gehört
+        return ("", url)
+    return u.scheme.lower(), (u.hostname or "").lower(), port or {"http": 80, "https": 443}.get(u.scheme.lower())
+
+
 def fetch_nzb(guid: str) -> bytes:
     hit = _releases.get(guid)
     if not hit:
@@ -164,7 +175,7 @@ def fetch_nzb(guid: str) -> bytes:
             r = http.get(url, headers=headers)
             if r.status_code in (301, 302, 303, 307, 308):
                 url = str(r.next_request.url) if r.next_request else r.headers["location"]
-                if not url.startswith(config.PROWLARR_URL):
+                if _origin(url) != _origin(config.PROWLARR_URL):
                     if not url.startswith("https://"):
                         raise ValueError("Unsichere Weiterleitung beim NZB-Abruf")
                     headers = {"User-Agent": UA}  # Schlüssel nie an fremde Server

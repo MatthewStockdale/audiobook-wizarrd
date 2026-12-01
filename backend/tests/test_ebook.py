@@ -18,3 +18,14 @@ def test_epub_im_buchordner(tmp_path, monkeypatch):
     got = {r["id"]: r["epub"] for r in c.execute("SELECT id, epub FROM book")}
     assert got == {1: 1, 2: 0, 3: 1}  # Buch 3: Bibliothek nicht eingebunden, Stand bleibt
     assert msg.startswith("1 von 2")
+
+
+def test_epub_mit_riesiger_inhaltsangabe_wird_nicht_entpackt(tmp_path):
+    import zipfile
+    import pytest
+    p = tmp_path / "bombe.epub"
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", b"<container>" + b" " * 2_000_000 + b"</container>")
+    with pytest.raises(ValueError):
+        ebook.read_meta(p)

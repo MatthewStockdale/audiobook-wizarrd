@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2, LogIn } from 'lucide-react'
-import { api } from '../api'
+import { api, clearCache } from '../api'
 import { Button } from '../ui'
 import { t } from '../i18n'
 import { Logo } from '../Logo'
@@ -16,7 +16,7 @@ export default function LoginPage({ onDone }: { onDone: () => void }) {
     ? t('Der Anmelde-Link für die App ist abgelaufen oder wurde schon benutzt. Melde dich hier an, oder tippe auf der Anleitungsseite noch einmal auf den Knopf.') : null)
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault(); setBusy(true); setError(null)
-    try { await api('/auth/login', { method: 'POST', body: JSON.stringify({ user, password }) }); onDone() }
+    try { await api('/auth/login', { method: 'POST', body: JSON.stringify({ user, password }) }); clearCache(); onDone() }
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return (

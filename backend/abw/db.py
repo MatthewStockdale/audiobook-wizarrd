@@ -303,6 +303,9 @@ def migrate_users(c) -> None:
     c.execute("UPDATE session SET user_id=1 WHERE user_id IS NULL")
     c.execute("UPDATE watchlist SET user_id=1 WHERE user_id IS NULL")
     c.execute("UPDATE wishlist_item SET source='gr1' WHERE source='goodreads'")
+    # Schlüssel gelöschter Benutzer (vor 0.10.34 blieben sie stehen). Ohne Benutzerkonten gehören sie Benutzer 1 und bleiben.
+    if c.execute("SELECT 1 FROM user").fetchone():
+        c.execute("DELETE FROM user_token WHERE user_id NOT IN (SELECT id FROM user)")
 
 
 DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",

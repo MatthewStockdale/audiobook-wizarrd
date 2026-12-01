@@ -124,6 +124,17 @@ def _forget(user_id: int) -> None:
     db.conn().execute("DELETE FROM mark_undo WHERE user_id=?", (user_id,))
 
 
+# Nummern gelöschter Benutzer werden nie neu vergeben: Was noch an der alten Nummer hängt (Schlüssel, Push, Freigaben),
+# darf nie einem neuen Konto zufallen.
+ID_FLOOR = "user_id_max"
+
+
+def _new_id() -> int:
+    c = db.conn()
+    floor = c.execute("SELECT value FROM setting WHERE key=?", (ID_FLOOR,)).fetchone()
+    return max(c.execute("SELECT COALESCE(MAX(id), 1) FROM user").fetchone()[0], int(floor["value"]) if floor else 0) + 1
+
+
 def import_abs(abs_user: dict) -> tuple[int, bool]:
     """Audiobookshelf-Konto übernehmen: gleicher Benutzername, Passwort bleibt bei Audiobookshelf. Gibt es in ABW schon
     einen unverknüpften Benutzer mit diesem Namen, wird er verknüpft. Liefert (Benutzer, neu angelegt)."""
@@ -142,8 +153,8 @@ def import_abs(abs_user: dict) -> tuple[int, bool]:
     if row:
         link_abs(row["id"], abs_user)
         return row["id"], False
-    uid = c.execute("INSERT INTO user(name, hash, role, created, abs_user_id, abs_name, abs_active) VALUES(?,?,?,?,?,?,?)",
-                    (name, "", "user", datetime.now(timezone.utc).isoformat(), abs_user["id"], name,
+    uid = c.execute("INSERT INTO user(id, name, hash, role, created, abs_user_id, abs_name, abs_active) VALUES(?,?,?,?,?,?,?,?)",
+                    (_new_id(), name, "", "user", datetime.now(timezone.utc).isoformat(), abs_user["id"], name,
                      1 if abs_user.get("isActive", True) else 0)).lastrowid
     return uid, True
 
@@ -160,7 +171,7 @@ def create(name: str, password: str, role: str = "user") -> int:
     first = not enabled()
     # Der erste Benutzer wird Administrator Nummer 1 und übernimmt, was bisher ohne Anmeldung eingerichtet war
     return c.execute("INSERT INTO user(id, name, hash, role, goodreads_user, goodreads_shelf, created) VALUES(?,?,?,?,?,?,?)",
-                     (1 if first else None, name, _hash(password), "admin" if first else role,
+                     (1 if first else _new_id(), name, _hash(password), "admin" if first else role,
                       db.setting("goodreads_user") if first else "", (db.setting("goodreads_shelf") if first else "") or "to-read",
                       datetime.now(timezone.utc).isoformat())).lastrowid
 
@@ -216,12 +227,16 @@ def delete(user_id: int) -> None:
         raise ValueError("Der letzte Administrator lässt sich nicht löschen")
     _forget(user_id)
     c = db.conn()
-    for table in ("session", "follow", "notification", "user_progress", "auto_follow", "rating", "toread", "toread_skip", "toread_pending", "toread_dismiss", "toread_pick_dismiss"):
+    c.execute("DELETE FROM push_inbox WHERE endpoint IN (SELECT endpoint FROM push_sub WHERE user_id=?)", (user_id,))
+    for table in ("session", "user_token", "push_sub", "notify_pref", "player_share", "follow", "follow_mute", "notification", "user_progress",
+                  "auto_follow", "rating", "toread", "toread_skip", "toread_pending", "toread_dismiss", "toread_pick_dismiss"):
         c.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
     c.execute("DELETE FROM wishlist_item WHERE source=?", (f"gr{user_id}",))
     c.execute("DELETE FROM toread_rec WHERE from_user=? OR to_user=?", (user_id, user_id))
     c.execute("DELETE FROM rec_allow WHERE from_user=? OR to_user=?", (user_id, user_id))
     c.execute("DELETE FROM user WHERE id=?", (user_id,))
+    c.execute("INSERT INTO setting(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=MAX(CAST(value AS INTEGER), excluded.value)",
+              (ID_FLOOR, user_id))
 
 
 def disable() -> None:
