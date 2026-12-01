@@ -513,7 +513,18 @@ def auth_state(request: Request):
     on = auth.enabled()
     u = me(request)
     return {"enabled": on, "authenticated": bool(u), "user": u["name"] if u else None, "role": u["role"] if u else None,
-            "id": u["id"] if u else None, "langs": config.LANGS, **(_display(u["id"]) if u else {})}
+            "id": u["id"] if u else None, "langs": config.LANGS,
+            **({**_display(u["id"]), "player_settings": _player_settings(u["id"])} if u else {})}
+
+
+def _player_settings(user_id: int) -> dict | None:
+    """Ohne Passwort gibt es keine Benutzerzeile; dann gelten die Einstellungen für die ganze Installation."""
+    row = db.conn().execute("SELECT player_settings FROM user WHERE id=?", (user_id,)).fetchone()
+    raw = row["player_settings"] if row else db.setting("player_settings")
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
 
 
 def _display(user_id: int) -> dict:
@@ -1812,6 +1823,23 @@ class PlayerStart(BaseModel):
 class PlayerTime(BaseModel):
     currentTime: float = Field(default=0, ge=0, le=10_000_000, allow_inf_nan=False)
     timeListened: float = Field(default=0, ge=0, le=86_400, allow_inf_nan=False)
+
+
+PLAYER_KEYS = {"skipBack", "skipForward", "rewind", "autoNext", "sleepMinutes", "smartFrom", "smartTo", "fade", "tone", "shake", "repeat", "night"}
+
+
+@app.put("/api/player/settings")
+def player_settings_set(body: dict, request: Request):
+    """Player-Einstellungen gehören zum Konto, damit Browser, Tablet und App dieselben Werte haben.
+    Gespeichert wird nur, was der Player kennt; die Oberfläche ergänzt fehlende Werte mit ihren Standards."""
+    keep = {k: v for k, v in body.items() if k in PLAYER_KEYS and isinstance(v, (bool, int, float, dict))}
+    raw = json.dumps(keep, ensure_ascii=False)
+    if len(raw) > 4000:
+        raise HTTPException(400, "Zu viele Daten")
+    uid = me(request)["id"]
+    if not db.conn().execute("UPDATE user SET player_settings=? WHERE id=?", (raw, uid)).rowcount:
+        db.set_setting("player_settings", raw)
+    return {"player_settings": _player_settings(uid)}
 
 
 @app.post("/api/player/start")

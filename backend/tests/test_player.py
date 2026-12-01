@@ -197,3 +197,19 @@ def test_hoersitzungen_mit_anfang_und_ende(monkeypatch):
     assert r[1] == {"id": "s1", "start": 50000.5, "end": 51073, "listened": 1073, "started_at": 1_764_000_000_000,
                     "updated_at": 1_764_001_073_000, "client": "AudioBook Wizarrd Android", "app": True}
     assert r[0]["app"] is False and r[0]["client"] == "html5"
+
+
+def test_player_settings_gehoeren_zum_konto():
+    """Sprungweiten und Schlaf-Timer gelten auf allen Geräten, nicht nur im Browser, in dem sie gesetzt wurden."""
+    db.init()
+    db.conn().execute("UPDATE user SET player_settings=NULL WHERE id=1")
+    db.conn().execute("DELETE FROM setting WHERE key='player_settings'")
+    client = TestClient(api.app)
+    assert client.get("/api/auth/state").json()["player_settings"] is None
+    r = client.put("/api/player/settings", json={"sleepMinutes": 45, "skipBack": 15, "fade": False,
+                                                 "night": {"enabled": True, "from": "22:00", "to": "05:00", "mode": "smart"},
+                                                 "fremd": "x", "liste": [1]})
+    assert r.json()["player_settings"] == {"sleepMinutes": 45, "skipBack": 15, "fade": False,
+                                           "night": {"enabled": True, "from": "22:00", "to": "05:00", "mode": "smart"}}
+    assert client.get("/api/auth/state").json()["player_settings"]["sleepMinutes"] == 45
+    assert client.put("/api/player/settings", json={"night": {"x": "y" * 5000}}).status_code == 400

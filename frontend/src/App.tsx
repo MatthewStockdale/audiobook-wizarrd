@@ -26,6 +26,7 @@ import ToReadPage from './pages/ToReadPage'
 import HoerenPage from './pages/HoerenPage'
 import SharePage from './pages/SharePage'
 import PlayerHost from './player/host'
+import { accountSettings } from './player/store'
 import { DownloadsPage } from './player/offline'
 import { NotificationBell } from './Notifications'
 import { SetupWizard, type SetupState } from './SetupWizard'
@@ -118,6 +119,7 @@ export default function App() {
     const st = await r.json()
     if (st.authenticated && st.role !== 'user') fetch('/api/setup').then(r => r.ok ? r.json() : null).then(setSetup).catch(() => setSetup(null))
     if (st.authenticated) setDateTimeFormat(st.date_format, st.time_format)
+    if (st.authenticated) accountSettings(st.player_settings)
     if (st.authenticated) setMe({ id: st.id ?? 1, user: st.user ?? null, role: st.role === 'user' ? 'user' : 'admin', langs: st.langs?.length ? st.langs : ['en', 'de'] })
     setSignedIn(st.authenticated)
   }).catch(() => setSignedIn(true))

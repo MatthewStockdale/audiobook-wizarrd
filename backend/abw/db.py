@@ -212,6 +212,7 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("push_sub", "lang", "TEXT"),
     ("push_sub", "date_order", "TEXT"),  # Datumsformat des Geräts beim Anmelden (dmy, mdy, ymd) für Daten in Push-Meldungen
     ("user", "date_format", "TEXT"),  # eigenes Datumsformat (auto, dmy, mdy, ymd); leer: Standard des Administrators
+    ("user", "player_settings", "TEXT"),  # Player-Einstellungen des Kontos als JSON (Sprungweiten, Schlaf-Timer, Ausblenden); leer: noch nie gespeichert
     ("user", "time_format", "TEXT"),  # eigene Uhrzeit (auto, 24, 12); leer: Standard des Administrators  # Sprache der Oberfläche beim Anmelden; Push-Meldungen kommen in dieser Sprache
     ("book", "rel_path", "TEXT"),
     ("book", "audible_min", "INTEGER"),  # Laufzeit laut Audible; runtime_min ist bei Büchern im Bestand die Dauer aus Audiobookshelf
@@ -305,7 +306,8 @@ def migrate_users(c) -> None:
 
 
 DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
-            "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read"}
+            "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
+            "player_settings": ""}  # Player ohne Passwort (keine Benutzerzeile); sonst in user.player_settings
 
 
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.

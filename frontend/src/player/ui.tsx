@@ -14,8 +14,8 @@ import { OfflineMark, PinRow } from './offline'
 import { ReadAlongView } from './readalong'
 import { SessionsSheet } from './sessions'
 import {
-  addBookmark, answerRating, canReadAlong, chapterIndex, chapterJump, deleteBookmark, extendSleep, getSettings, getState, nightActive, play, seek, setSettings,
-  setSleep, setSpeed, skip, sleepLeft, sleepTarget, SPEEDS, stop, toggle, undoJump, usePlayer, type PlayerState, type Settings, type SleepMode,
+  addBookmark, answerRating, canReadAlong, chapterIndex, chapterJump, deleteBookmark, extendSleep, getSettings, getState, isDeviceOnly, nightActive, play, seek, setSettings,
+  setDeviceOnly, setSleep, setSpeed, skip, sleepLeft, sleepTarget, SPEEDS, stop, toggle, undoJump, usePlayer, type PlayerState, type Settings, type SleepMode,
 } from './store'
 
 // ---------- Formate ----------
@@ -458,13 +458,14 @@ function ShareSheet({ st, onClose }: { st: PlayerState; onClose: () => void }) {
   )
 }
 
-/** Player-Einstellungen dieses Geräts: im Player als Blatt und unter Einstellungen › Hören & Player. */
+/** Player-Einstellungen (Konto oder nur dieses Gerät): im Player als Blatt und unter Einstellungen › Hören & Player. */
 export function PlayerSettingsFields() {
   usePlayer()  // nach setSettings neu zeichnen
   const s = getSettings()
   return (
     <>
-      <p className="mb-2 text-xs text-muted">{t('Gelten für dieses Gerät.')}</p>
+      <Toggle label={t('Nur auf diesem Gerät')} hint={isDeviceOnly() ? t('Diese Werte gelten nur hier. Ausschalten übernimmt die Einstellungen deines Kontos.') : t('Gelten für dein Konto auf allen Geräten, auch in der App.')}
+        value={isDeviceOnly()} onChange={setDeviceOnly} />
       <Num label={t('Zurückspringen')} value={s.skipBack} min={5} max={60} step={5} unit="s" onChange={skipBack => setSettings({ skipBack })} />
       <Num label={t('Vorspringen')} value={s.skipForward} min={5} max={60} step={5} unit="s" onChange={skipForward => setSettings({ skipForward })} />
       <Toggle label={t('Nach einer Pause zurückspulen')} hint={t('Ab 1 min Pause 5 s, ab 10 min 15 s, ab 1 h 30 s')} value={s.rewind} onChange={rewind => setSettings({ rewind })} />

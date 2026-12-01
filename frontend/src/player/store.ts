@@ -84,10 +84,50 @@ let settings: Settings = load('abw-player-settings', DEFAULTS)
 settings = { ...settings, night: { ...DEFAULTS.night, ...settings.night } }
 const speeds: Record<string, number> = load('abw-player-speeds', {})
 export const getSettings = () => settings
+/** Standard: die Einstellungen gehören zum Konto und gelten auf allen Geräten. Wer auf einem Gerät eigene Werte will
+ *  (etwa kürzere Sprünge am Handy), stellt dort «Nur auf diesem Gerät» ein; dann wird nichts abgeglichen. */
+let deviceOnly = load('abw-player-device-only', { on: false }).on
+let fromAccount: Partial<Settings> | null = null
+let upload: ReturnType<typeof setTimeout> | undefined
 export function setSettings(patch: Partial<Settings>) {
   settings = { ...settings, ...patch }
   save('abw-player-settings', settings)
   engine().settings(settings)
+  emit()
+  if (deviceOnly) return
+  clearTimeout(upload)  // Schieberegler: erst nach dem Loslassen speichern
+  upload = setTimeout(pushSettings, 800)
+}
+const pushSettings = () => {
+  fromAccount = settings
+  api('/player/settings', { method: 'PUT', body: JSON.stringify(settings) }).catch(() => { /* bleibt auf diesem Gerät */ })
+}
+
+export const isDeviceOnly = () => deviceOnly
+/** Umschalten: zurück zum Konto übernimmt dessen Werte (hat das Konto noch keine, die dieses Geräts). */
+export function setDeviceOnly(on: boolean) {
+  deviceOnly = on
+  save('abw-player-device-only', { on })
+  if (on) { clearTimeout(upload); emit(); return }
+  api<{ player_settings?: Partial<Settings> | null }>('/auth/state')  // ein anderes Gerät kann sie inzwischen geändert haben
+    .then(st => accountSettings(st.player_settings, true), () => accountSettings(fromAccount, true))
+}
+
+/** Einstellungen des Kontos übernehmen (aus /api/auth/state), damit alle Geräte dieselben Werte haben.
+ *  Hat das Konto noch keine, werden die dieses Geräts zu den Einstellungen des Kontos. */
+export function accountSettings(saved: Partial<Settings> | null | undefined, force = false) {
+  fromAccount = saved ?? null
+  if (deviceOnly) return
+  if (!saved) {
+    let own = force
+    try { own ||= !!localStorage.getItem('abw-player-settings') } catch { /* privat */ }
+    if (own) pushSettings()
+    emit()
+    return
+  }
+  settings = { ...DEFAULTS, ...saved, night: { ...DEFAULTS.night, ...saved.night } }
+  save('abw-player-settings', settings)
+  current?.settings(settings)  // die App bekommt sie sonst beim Verbinden
   emit()
 }
 export const speedOf = (bookId: number) => speeds[bookId] ?? 1

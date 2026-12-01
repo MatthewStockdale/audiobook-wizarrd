@@ -777,5 +777,6 @@
  "Wandelt «{0}» um": "Converting “{0}”",
  "Wenig Speicherplatz": "Low disk space",
  "{0} laufende Downloads, {1} angekommen, {2} fehlgeschlagen": "{0} running downloads, {1} arrived, {2} failed",
- "Unbekanntes Format": "Unknown format"
+ "Unbekanntes Format": "Unknown format",
+ "Zu viele Daten": "Too much data"
 }
