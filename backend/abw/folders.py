@@ -1,10 +1,10 @@
 """Ordnerstruktur beim Ablegen: einstellbares Schema mit Platzhaltern.
 
-Platzhalter: {author} {series} {seq} {title} {narrator} {year}. «/» trennt Ordner, der letzte Teil ist der Buchordner.
+Platzhalter: {author} {series} {seq} {title} {narrator} {year} {asin}. «/» trennt Ordner, der letzte Teil ist der Buchordner.
 Text in <…> fällt weg, wenn ein Platzhalter darin leer ist: «<Book {seq} - >{title}» wird ohne Bandnummer nur «{title}»."""
 import re
 
-KEYS = ("author", "series", "seq", "title", "narrator", "year")
+KEYS = ("author", "series", "seq", "title", "narrator", "year", "asin")
 SERIES_DEFAULT = "{series}/<Book {seq} - >{title}"
 SINGLE_DEFAULT = "Standalone - {author}/{title}"
 # Vorlagen für Einrichtung und Einstellungen: (Serie, Einzelbuch)
@@ -12,6 +12,8 @@ PRESETS = {
     "abw": (SERIES_DEFAULT, SINGLE_DEFAULT),
     "author": ("{author}/{series}/<Book {seq} - >{title}", "{author}/{title}"),
     "author_num": ("{author}/{series}/<{seq} - >{title}", "{author}/{title}"),
+    # Grundeinstellung von Libation («<title short> [<id>]»): flach, die ASIN hält die Ordner auseinander
+    "libation": ("{title}< [{asin}]>", "{title}< [{asin}]>"),
 }
 PH = re.compile(r"\{(\w+)\}")
 OPT = re.compile(r"<([^<>]*)>")
@@ -35,12 +37,12 @@ def problem(scheme: str, single: bool = False) -> str | None:
     last = _segments(s)[-1]
     if "{title}" not in OPT.sub("", last):
         return "Der letzte Ordner muss {title} ausserhalb von < > enthalten, sonst stossen Bücher zusammen"
-    if not single and "{series}" not in s and "{seq}" not in s:
-        return "Für Serien muss {series} oder {seq} vorkommen"
+    if not single and not {"series", "seq", "asin"} & set(PH.findall(s)):
+        return "Für Serien muss {series}, {seq} oder {asin} vorkommen"
     return None
 
 
-BOOK_KEYS = {"seq", "title", "narrator", "year"}  # gehören zum einzelnen Band, nicht zur Serie oder zum Autor
+BOOK_KEYS = {"seq", "title", "narrator", "year", "asin"}  # gehören zum einzelnen Band, nicht zur Serie oder zum Autor
 
 
 def _segments(scheme: str) -> list[str]:
@@ -100,10 +102,10 @@ def volume_prefix(scheme: str, seq: str | None) -> re.Pattern | None:
 
 
 SAMPLES = [
-    {"author": "Brandon Sanderson", "series": "Mistborn", "seq": "2", "title": "The Well of Ascension", "narrator": "Michael Kramer", "year": "2007"},
-    {"author": "Terry Pratchett", "series": "Discworld", "seq": "", "title": "The Last Hero", "narrator": "Stephen Briggs", "year": "2001"},
+    {"author": "Brandon Sanderson", "series": "Mistborn", "seq": "2", "title": "The Well of Ascension", "narrator": "Michael Kramer", "year": "2007", "asin": "B0EXAMPLE1"},
+    {"author": "Terry Pratchett", "series": "Discworld", "seq": "", "title": "The Last Hero", "narrator": "Stephen Briggs", "year": "2001", "asin": "B0EXAMPLE2"},
 ]
-SINGLE_SAMPLE = {"author": "Andy Weir", "title": "Project Hail Mary", "narrator": "Ray Porter", "year": "2021"}
+SINGLE_SAMPLE = {"author": "Andy Weir", "title": "Project Hail Mary", "narrator": "Ray Porter", "year": "2021", "asin": "B0EXAMPLE3"}
 
 
 def preview(series: str, single: str) -> dict:

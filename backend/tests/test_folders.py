@@ -17,13 +17,20 @@ def test_schema_mit_platzhaltern_und_wegfallenden_teilen():
     assert folders.render("{author}/{title}", {"author": "A/B", "title": 'Was? "Nein"'}) == ("A B", "Was Nein")
 
 
+def test_libation_schema_mit_asin():
+    series, single = folders.PRESETS["libation"]
+    assert folders.render(series, {**MISTBORN, "asin": "B0EXAMPLE1"}) == ("", "The Well of Ascension [B0EXAMPLE1]")
+    assert folders.render(single, {"title": "Project Hail Mary"}) == ("", "Project Hail Mary")  # ohne ASIN fällt [ ] weg
+    assert folders.problem("{title} [{asin}]") is None  # die ASIN hält Bände auseinander, auch ohne {series}
+
+
 def test_ungueltige_schemata():
     assert folders.problem("{autor}/{title}")
     assert folders.problem("{series}/<Book {seq}/{title}")
     assert folders.problem("{title}/{series}")
     assert folders.problem("../{series}/{title}")
     assert folders.problem("/abs/{series}/{title}")
-    assert folders.problem("{author}/{title}")  # Serie ohne {series} und {seq}
+    assert folders.problem("{author}/{title}")  # Serie ohne {series}, {seq} und {asin}
     assert folders.problem("{author}/{title}", single=True) is None
     assert all(folders.problem(a) is None and folders.problem(b, single=True) is None for a, b in folders.PRESETS.values())
 

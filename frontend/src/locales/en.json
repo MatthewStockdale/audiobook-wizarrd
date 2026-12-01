@@ -833,6 +833,7 @@
  "Pflicht ist nur Audiobookshelf. Alles andere kannst du überspringen und später unter Einstellungen, Verbindungen nachtragen. Nach der Einrichtung ist die Automatik aus, bis du sie einschaltest.": "The only requirement is Audiobookshelf. You can skip everything else and add it later under Settings, Connections. Once set up, the automatic function is disabled until you switch it on.",
  "Pflicht. ABW liest Bestand, Benutzer und Hörfortschritt aus Audiobookshelf und legt neue Bücher dort ab.": "Required. ABW retrieves the catalogue, user details and listening progress from Audiobookshelf and adds new books to it.",
  "Platzhalter:": "Placeholders:",
+ "Wie Libation: Titel [ASIN]": "Like Libation: Title [ASIN]",
  "Play": "Play",
  "Player": "Player",
  "Player schliessen": "Close player",

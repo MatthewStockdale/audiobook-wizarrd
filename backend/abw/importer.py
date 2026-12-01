@@ -123,7 +123,7 @@ def target_rel(book: dict) -> tuple[str, str]:
     author = abs_mod.primary_author(book.get("author"))
     vals = {"author": author, "series": book.get("series") or "", "seq": (book.get("sequence") or "").strip(),
             "title": book.get("title") or "", "narrator": (book.get("narrator") or "").split(",")[0].strip(),
-            "year": (book.get("release_date") or "")[:4]}
+            "year": (book.get("release_date") or "")[:4], "asin": (book.get("asin") or "").strip()}
     if book.get("edition_id"):
         vals["series"] = vals["series"] or book["title"]
         head, tail = folders.split(config.FOLDER_SERIES, vals)

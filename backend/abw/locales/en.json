@@ -240,7 +240,7 @@
  "Fragt den Stand der von ABW gestarteten Downloads in SABnzbd, qBittorrent und den Download-Clients der Erweiterungen ab; fertige Torrents werden sofort gestoppt.": "Checks the status of downloads initiated by ABW in SABnzbd, qBittorrent and the extensions' download clients; completed torrents are stopped immediately.",
  "Freitag": "Friday",
  "Für Band {0} gibt es schon einen Ordner: {1}": "There is already a folder for volume {0}: {1}",
- "Für Serien muss {series} oder {seq} vorkommen": "For series, {series} or {seq} must appear",
+ "Für Serien muss {series}, {seq} oder {asin} vorkommen": "For series, {series}, {seq} or {asin} must appear",
  "Für diesen Band läuft gerade schon eine Ablage": "A file is already in progress for this volume",
  "Für dieses Buch lädt schon ein EPUB": "An EPUB is already downloading for this book",
  "Für dieses Buch läuft schon ein Download": "A download is already in progress for this book",

@@ -17,6 +17,7 @@ from pathlib import Path
 from . import config, db, plugins, scoring, verify
 
 SKIP = re.compile(r"^(?:\.abw|@eaDir|#recycle|\.Trash|abw-|incomplete$|_UNPACK_|_FAILED_|\.usenet$)", re.I)
+ASIN = re.compile(r"\[([A-Z0-9]{10})\]")  # Audible-Kennung in eckigen Klammern im Ordnernamen
 OPAQUE = re.compile(r"^[a-z]{2,4}-[0-9a-f]{8}-[0-9a-f-]{20,}$", re.I)  # Ordner fremder Werkzeuge mit Kennung statt Titel
 CD = re.compile(r"^(?:(?:cd|disc|disk|teil|part|tl)\s*[-_.]?\s*\d+\b|\d{1,2}$)", re.I)
 MAX_DEPTH = 3
@@ -102,18 +103,23 @@ def label(d: Path) -> str:
 
 def _books() -> list[dict]:
     rows = db.conn().execute(
-        "SELECT b.id, b.title, b.author, b.sequence, b.lang, b.owned, e.name series, e.series_id FROM book b"
+        "SELECT b.id, b.title, b.author, b.sequence, b.lang, b.owned, b.asin, e.name series, e.series_id FROM book b"
         " LEFT JOIN edition e ON e.id=b.edition_id").fetchall()
     return [{**dict(r), "_t": scoring.significant(r["title"]), "_s": scoring.significant(r["series"] or ""),
              "_a": scoring.significant(r["author"] or "")} for r in rows]
 
 
 def suggest(name: str, books: list[dict], n: int = 3) -> list[dict]:
-    """Passende Bücher zum Ordnernamen: Titelwörter, Serie, Autor und Bandnummer. Fehlende Bände vor vorhandenen."""
+    """Passende Bücher zum Ordnernamen: Titelwörter, Serie, Autor und Bandnummer. Fehlende Bände vor vorhandenen.
+    Steht eine ASIN in eckigen Klammern im Namen («Title [B0…]», wie Libation ablegt), kommt dieses Buch zuerst."""
+    asins = set(ASIN.findall(name.upper()))
     have = scoring.significant(name)
     nums = scoring.numbers(name) | {x.lstrip("0") for x in re.findall(r"\b\d{1,3}\b", scoring.plain(name))}
     scored = []
     for b in books:
+        if b.get("asin") and b["asin"].upper() in asins:
+            scored.append((200, b))
+            continue
         if not b["_t"]:
             continue
         cov = scoring.coverage(b["_t"], have)

@@ -12,6 +12,7 @@ const PRESETS: { key: string; label: string }[] = [
   { key: 'abw', label: t('Serie / Book 1 - Titel') },
   { key: 'author', label: t('Autor / Serie / Book 1 - Titel') },
   { key: 'author_num', label: t('Autor / Serie / 1 - Titel') },
+  { key: 'libation', label: t('Wie Libation: Titel [ASIN]') },
 ]
 
 /** Ordnerstruktur beim Ablegen: Vorlage wählen oder eigenes Schema, mit Beispielen vom Server. */
@@ -46,7 +47,7 @@ export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: 
       <p className="mb-4 text-sm text-muted">{t('So legt ABW neue Bücher in der Bibliothek ab. Gibt es von einer Serie schon Bände, kommen neue in denselben Ordner. Vorhandene Ordner verschiebt ABW nie.')}</p>
       <fieldset className="mb-4">
         <legend className="mb-2 text-sm font-semibold">{t('Vorlage')}</legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {PRESETS.map(p => (
             <label key={p.key} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${active === p.key ? 'border-accent bg-accent/10' : 'border-line hover:bg-surface-2'}`}>
               <input type="radio" name="folder-preset" checked={active === p.key} onChange={() => choose(p.key)} className="h-4 w-4" />
@@ -67,7 +68,7 @@ export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: 
         </div>
       </div>
       <p className="mt-2 text-xs text-muted">
-        {t('Platzhalter:')} <code>{'{author}'}</code> <code>{'{series}'}</code> <code>{'{seq}'}</code> <code>{'{title}'}</code> <code>{'{narrator}'}</code> <code>{'{year}'}</code>.{' '}
+        {t('Platzhalter:')} <code>{'{author}'}</code> <code>{'{series}'}</code> <code>{'{seq}'}</code> <code>{'{title}'}</code> <code>{'{narrator}'}</code> <code>{'{year}'}</code> <code>{'{asin}'}</code>.{' '}
         {t('«/» trennt Ordner. Text in < > fällt weg, wenn ein Wert darin fehlt, etwa die Bandnummer.')}
       </p>
       <div className="mt-4 rounded-lg bg-surface-2 p-3 text-sm" aria-live="polite">

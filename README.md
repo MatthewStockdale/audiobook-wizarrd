@@ -193,7 +193,7 @@ Audiobookshelf account, so other clients keep working side by side.
   downloading, the volumes it brings are hidden from *Select a result*
 - **Import** into the right folder, next to the volumes you already have; Audiobookshelf is told to rescan. Files are copied or
   hard-linked, the download stays untouched
-- **Your folder structure**: `Series/Book X - Title`, `Author/Series/Book X - Title` or your own scheme with placeholders, with a live preview
+- **Your folder structure**: `Series/Book X - Title`, `Author/Series/Book X - Title`, Libation's `Title [ASIN]` or your own scheme with placeholders, with a live preview
   and the book is matched with Audible by ASIN
 - **Better editions replace worse ones** automatically; old files go to a **trash folder**, nothing is deleted without a button press
 - **Quality upgrade:** lists books with weak audio (bitrate below a threshold you set) or shorter than on Audible, and searches for a
@@ -549,10 +549,12 @@ disk; nothing is deleted without you pressing a button. Without import, ABW is r
 <summary><b>Can I use my own folder structure, e.g. <code>Author/Series/Book 1 - Title</code>?</b></summary>
 
 Yes, in the wizard or under *Settings → Connections → Folder structure*. Pick a template or write your own scheme with
-`{author}`, `{series}`, `{seq}`, `{title}`, `{narrator}` and `{year}`; `/` separates folders. Text in `< >` is dropped when a
+`{author}`, `{series}`, `{seq}`, `{title}`, `{narrator}`, `{year}` and `{asin}`; `/` separates folders. Text in `< >` is dropped when a
 value inside is missing, so `{author}/{series}/<Book {seq} - >{title}` files a book without a number simply as its title.
 A folder per volume works too: `{author}/{series}/<Book {seq}/>{title}`. If a series already has volumes in your library,
 new ones go next to them, whatever the scheme says. ABW never moves existing folders.
+Coming from **Libation**? The template *Like Libation* files books as `Title [ASIN]`, the same as Libation's default, and
+manual import recognises the `[ASIN]` in folder names.
 </details>
 
 <details>

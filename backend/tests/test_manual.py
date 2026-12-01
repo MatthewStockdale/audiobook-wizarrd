@@ -50,3 +50,13 @@ def test_folders_suggest_and_start(tmp_path, monkeypatch):
         c.execute("DELETE FROM download WHERE book_id IN (?,?)", (b1, b2))
         c.execute("DELETE FROM book WHERE id IN (?,?)", (b1, b2))
         c.execute("DELETE FROM manual_hidden")
+
+
+def test_asin_im_ordnernamen_geht_vor():
+    books = [{"id": 1, "title": "Other Book", "author": "X", "sequence": None, "lang": "en", "owned": 0, "asin": "B0EXAMPLE1",
+              "series": None, "series_id": None, "_t": {"other"}, "_s": set(), "_a": set()},
+             {"id": 2, "title": "The Well of Ascension", "author": "Brandon Sanderson", "sequence": "2", "lang": "en", "owned": 0,
+              "asin": "B0EXAMPLE2", "series": "Mistborn", "series_id": 1, "_t": {"well", "ascension"}, "_s": {"mistborn"}, "_a": {"sanderson"}}]
+    # Libation legt «<title short> [<asin>]» ab: die ASIN entscheidet, auch wenn der Titel zu einem anderen Buch passt
+    assert manual.suggest("The Well of Ascension [B0EXAMPLE1]", books)[0]["book_id"] == 1
+    assert manual.suggest("The Well of Ascension", books)[0]["book_id"] == 2
