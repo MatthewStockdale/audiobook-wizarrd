@@ -7,7 +7,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/moritzfrey95-beep/audiobook-wizarrd/issues</Support>
   <Project>https://github.com/moritzfrey95-beep/audiobook-wizarrd</Project>
-  <Overview>Sonarr for audiobook series, next to Audiobookshelf. Compares every series in your library with the Audible catalogue, shows missing and announced volumes, and can optionally search them through Prowlarr, check every download and file it into your library. Only Audiobookshelf is required; the setup wizard opens on first start and all automation stays off until you switch it on. Use the :latest-whisper tag for the optional spoken-intro check (much larger image).</Overview>
+  <Overview>Audiobook stack around Audiobookshelf: keeps your series complete (like Sonarr for TV shows), with requests, stats and its own player. Compares every series in your library with the Audible catalogue, shows missing and announced volumes, and can optionally search them through Prowlarr, check every download and file it into your library. Only Audiobookshelf is required; the setup wizard opens on first start and all automation stays off until you switch it on. Use the :latest-whisper tag for the optional spoken-intro check (much larger image).</Overview>
   <Category>MediaApp:Books Downloaders: MediaServer:Books</Category>
   <WebUI>http://[IP]:[PORT:8790]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/moritzfrey95-beep/audiobook-wizarrd/main/unraid/audiobook-wizarrd.xml</TemplateURL>

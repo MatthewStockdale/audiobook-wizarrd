@@ -5,8 +5,8 @@
 # AudioBook Wizarrd
 
 **Your audiobook series, complete – and a player that knows what comes next.**
-A self-hosted companion for [Audiobookshelf](https://www.audiobookshelf.org/) – think *Sonarr, but for audiobook series*, with its own
-listening app on top.
+A self-hosted audiobook stack around [Audiobookshelf](https://www.audiobookshelf.org/): it keeps your series complete (the job
+Sonarr does for TV shows), checks and files every download, and adds requests, stats and its own listening app.
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -646,8 +646,8 @@ Only download audiobooks you are entitled to. ABW is not affiliated with Audible
 
 ## 🇩🇪 Deutsch
 
-**AudioBook Wizarrd** ergänzt [Audiobookshelf](https://www.audiobookshelf.org/), ähnlich wie Sonarr für Serien, und bringt einen
-eigenen Player mit Android-App mit. Es zeigt jede Hörbuch-Serie mit allen Bänden laut Audible, erkennt fehlende und angekündigte
+**AudioBook Wizarrd** ist ein Hörbuch-Paket rund um [Audiobookshelf](https://www.audiobookshelf.org/): Es hält Serien vollständig
+(wie Sonarr bei TV-Serien) und bringt Anfragen, Statistik und einen eigenen Player mit Android-App mit. Es zeigt jede Hörbuch-Serie mit allen Bänden laut Audible, erkennt fehlende und angekündigte
 Bände, sucht sie auf Wunsch über Prowlarr, lädt mit SABnzbd oder qBittorrent, **prüft jeden Download** gründlich (jede Datei
 angespielt, Null-Lücken, Laufzeit gegen Audible mit Befund wie Sammelband oder andere Aufnahme, Bandnummer in den Tags, Sprache,
 Titel und Bandnummer in der gesprochenen Ansage, Sprecher) und legt ihn erst dann sauber in die Bibliothek.
