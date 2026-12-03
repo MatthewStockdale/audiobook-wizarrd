@@ -14,6 +14,7 @@ Sonarr does for TV shows), checks and files every download, and adds requests, s
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/audiobookwizarrd)
 
 [Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Android app](#-android-app) · [Configuration](#%EF%B8%8F-configuration) · [How it works](#-how-it-works) · [FAQ](#-faq) · [Deutsch](#-deutsch)
 
@@ -477,6 +478,23 @@ networks:
     external: true
 ```
 
+### Indexers from Jackett
+
+ABW only talks to Prowlarr. If an indexer you use is available in [Jackett](https://github.com/Jackett/Jackett) but not
+in Prowlarr, add it to Prowlarr as a Torznab feed:
+
+1. Run Jackett in the same Docker network as Prowlarr, add the indexer there and check that its test passes.
+2. In Prowlarr: *Indexers → Add Indexer → Generic Torznab*
+   - **URL:** `http://jackett:9117` (the container name, not `localhost`)
+   - **API Path:** `/api/v2.0/indexers/<indexer-id>/results/torznab/api` (Jackett shows it under *Copy Torznab Feed*)
+   - **API Key:** from the top right of the Jackett page
+   - **Categories:** Audio/Audiobook (3030), plus Books/EBook (7020) for e-books
+3. In ABW: *Settings → Connections → Prowlarr*, test the connection and tick the new indexer for audiobooks or e-books.
+
+If a search shows `HTTPStatusError` for that source, look at Jackett's log first. Sites change their address from time
+to time; then set another *Site Link* in the indexer's settings in Jackett. After repeated errors Prowlarr pauses the
+indexer ("all selected indexers being unavailable"); running its test in Prowlarr once lifts the pause.
+
 ---
 
 ## 🧭 How it works
@@ -530,6 +548,9 @@ class MySource:
 def register(abw):
     abw.add_source(MySource())
 ```
+
+By default ABW asks Usenet first, then AudioBookBay, then extensions by their `order`. You can change that under
+**Settings › Connections › Source order**. The source higher up also wins when several safe hits are found.
 
 The full interface is documented in [`backend/abw/plugins.py`](backend/abw/plugins.py). Extra Python packages can be installed
 at build time with `ABW_EXTRA_PIP`.
@@ -632,6 +653,12 @@ and run `pytest`, `npm run build` and `npm run lint` before pushing – CI does 
 
 ---
 
+## ☕ Support
+
+ABW is free and stays free – there are no paid features, no premium tier and no perks. If it saves you time and you want to
+say thanks, you can support the project on [Ko-fi](https://ko-fi.com/audiobookwizarrd), once or monthly. A star on GitHub,
+a bug report or telling a friend helps just as much.
+
 ## ⚖️ Legal
 
 AudioBook Wizarrd does not host, index or distribute any content. It is a management tool that talks to software you run
@@ -706,6 +733,15 @@ Dann `http://<server>:8790` öffnen. Der Setup-Wizard fragt nach Audiobookshelf 
 Nach der Einrichtung ist die **Automatik aus**, bis du sie unter *Verwaltung → Automatik* einschaltest.
 Ordner gibst du so an, wie ABW sie im Container sieht. Spracherkennung (Whisper) gibt es mit dem Image `:latest-whisper` oder `ABW_WHISPER=1`.
 Die Android-App liegt unter [Releases](../../releases) (`app-v…`) und aktualisiert sich danach selbst.
+
+**Indexer aus Jackett:** ABW sucht nur über Prowlarr. Einen Indexer, den es nur in Jackett gibt, trägst du in Prowlarr als
+*Generic Torznab* ein (URL `http://jackett:9117`, API-Pfad aus *Copy Torznab Feed* in Jackett, API-Schlüssel von Jackett,
+Kategorie 3030) und hakst ihn danach in ABW unter *Einstellungen → Verbindungen → Prowlarr* an. Meldet die Suche
+`HTTPStatusError`, zuerst ins Log von Jackett schauen: Hat die Seite ihre Adresse gewechselt, in Jackett einen anderen
+*Site Link* wählen. Nach vielen Fehlern pausiert Prowlarr den Indexer, ein Test in Prowlarr hebt die Pause auf.
+
+**Unterstützen:** ABW ist und bleibt gratis, ohne bezahlte Funktionen. Wer Danke sagen will, kann das auf
+[Ko-fi](https://ko-fi.com/audiobookwizarrd) tun, einmalig oder monatlich. Ein Stern auf GitHub oder eine Fehlermeldung hilft genauso.
 
 ABW stellt keine Inhalte bereit und spricht nur mit Diensten, die du selbst betreibst. Lade nur Hörbücher, die du laden darfst.
 Lizenz: GPL-3.0.

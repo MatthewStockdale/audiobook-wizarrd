@@ -75,6 +75,14 @@ def request(key: str) -> None:
     _state[key]["queued"] = True
 
 
+def status(key: str) -> dict:
+    """Läuft die Aufgabe, ist sie eingereiht, und wann startet sie planmässig das nächste Mal."""
+    last = _last(key)
+    wait = 5 if last and last["status"] == "error" else TASKS[key][2]
+    nxt = (datetime.fromisoformat(last["started"]) + timedelta(minutes=wait)).isoformat() if last else None
+    return {"running": _state[key]["running"], "queued": _state[key]["queued"], "next": nxt}
+
+
 def _due(key: str) -> bool:
     if _state[key]["queued"]:
         return True
@@ -114,10 +122,8 @@ def overview() -> dict:
     out = []
     for key, (name, desc, interval, _) in TASKS.items():
         last = _last(key)
-        wait = 5 if last and last["status"] == "error" else interval
-        nxt = (datetime.fromisoformat(last["started"]) + timedelta(minutes=wait)).isoformat() if last else None
         out.append({"key": key, "name": name, "description": desc, "interval_min": interval, "kind": "cyclic",
-                    **_state[key], "last": dict(last) if last else None, "next": nxt})
+                    **_state[key], "last": dict(last) if last else None, "next": status(key)["next"]})
     runs, seen = [], set()
     for r in c.execute("SELECT * FROM task_run ORDER BY id DESC LIMIT 400"):
         # Häufige Routineläufe nur einmal zeigen, Fehler immer

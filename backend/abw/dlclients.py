@@ -279,6 +279,18 @@ def _local(marker: str, files_fn, total: int) -> dict:
     return {"progress": 0.9 + 0.09 * min(pct, 1), "state": "downloading", "last_activity": time.time()}
 
 
+_rd_seen: dict[str, tuple[float, float]] = {}  # Real-Debrid-ID -> (Fortschritt, Zeitpunkt der letzten Änderung)
+
+
+def _rd_activity(cid: str, pct: float) -> float:
+    """Real-Debrid meldet keinen Zeitpunkt der letzten Aktivität: Zeitpunkt merken, an dem sich der Fortschritt zuletzt
+    geändert hat. So greift das Aufgeben nach STALL_TIMEOUT_H auch hier. Nach einem Neustart beginnt die Frist neu."""
+    old = _rd_seen.get(cid)
+    if not old or pct > old[0]:
+        _rd_seen[cid] = (pct, time.time())
+    return _rd_seen[cid][1]
+
+
 class RealDebrid:
     BASE = "https://api.real-debrid.com/rest/1.0"
 
@@ -298,6 +310,7 @@ class RealDebrid:
     def get(self, cid: str, marker: str) -> dict | None:
         r = self.http.get(f"/torrents/info/{cid}")
         if r.status_code == 404:
+            _rd_seen.pop(cid, None)
             return None
         t = r.raise_for_status().json()
         st = t.get("status", "")
@@ -310,14 +323,22 @@ class RealDebrid:
         if st == "magnet_conversion":
             return {"progress": 0, "state": "meta", "added_on": added, "last_activity": 0}
         if st != "downloaded":
-            return {"progress": (t.get("progress") or 0) / 100 * 0.9, "state": "downloading" if t.get("progress") else "queued",
-                    "added_on": added, "last_activity": time.time()}
+            pct = float(t.get("progress") or 0)
+            if st == "downloading" and not pct and not t.get("seeders"):
+                return {"progress": 0, "state": "meta", "added_on": added, "last_activity": 0}  # keine Quelle: wie metaDL
+            return {"progress": pct / 100 * 0.9, "state": "downloading" if pct else "queued",
+                    "added_on": added, "last_activity": _rd_activity(cid, pct)}
+        _rd_seen.pop(cid, None)
 
         def files():
+            # Pfade aus «files» (in derselben Reihenfolge wie «links»), sonst gingen Unterordner wie CD1/CD2 verloren
+            paths = [f.get("path") or "" for f in t.get("files") or [] if f.get("selected")]
+            links = t.get("links") or []
             out = []
-            for link in t.get("links") or []:
+            for i, link in enumerate(links):
                 u = self.http.post("/unrestrict/link", data={"link": link}).raise_for_status().json()
-                out.append((u.get("filename") or "datei", u["download"]))
+                name = paths[i] if len(paths) == len(links) and paths[i] else u.get("filename") or "datei"
+                out.append((name, u["download"]))
             return out
         local = _local(marker, files, int(t.get("bytes") or 0))
         return {**local, "added_on": added, "last_activity": local.get("last_activity", time.time())}

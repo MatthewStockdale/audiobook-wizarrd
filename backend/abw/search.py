@@ -10,12 +10,33 @@ import httpx
 
 from . import bundle, config, db, importer, integrity, plugins, scoring, torrent, usenet, verify
 
-SOURCE_ORDER = {"usenet": 0, "audiobookbay": 1}  # Erweiterungen danach, nach ihrem «order»
+BUILTIN = {"usenet": "Usenet", "audiobookbay": "AudioBookBay"}
+
+
+def source_order() -> list[str]:
+    """Kennungen aller Quellen in Suchreihenfolge: wie in den Einstellungen, fehlende danach in der Grundreihenfolge
+    (Usenet, AudioBookBay, Erweiterungen nach ihrem «order»). Unbekannte Kennungen (entfernte Erweiterung) fallen weg."""
+    known = [*BUILTIN, *(s.key for s in plugins.sources())]
+    return [k for k in config.SOURCE_ORDER if k in known] + [k for k in known if k not in config.SOURCE_ORDER]
 
 
 def source_rank(key: str) -> int:
-    src = plugins.get(key)
-    return SOURCE_ORDER.get(key, getattr(src, "order", 5) if src else 9)
+    order = source_order()
+    return order.index(key) if key in order else len(order)
+
+
+def sources_view() -> list[dict]:
+    """Für die Einstellungen: Quellen in Suchreihenfolge mit Name und ob sie eingerichtet sind."""
+    names = {**BUILTIN, **{s.key: s.name for s in plugins.sources()}}
+    ready = {"usenet": usenet.configured(), "audiobookbay": torrent.configured(), **{s.key: s.configured() for s in plugins.sources()}}
+    return [{"key": k, "name": names[k], "active": ready[k]} for k in source_order()]
+
+
+def _rank(r: dict) -> tuple:
+    """Sichere Treffer vor unsicheren; bei sicheren Einzelband vor Sammelband, dann die Quellenreihenfolge."""
+    sure = r["verdict"] == "sicher"
+    return ({"sicher": 0, "unsicher": 1, "verworfen": 2}[r["verdict"]], bool(r.get("bundle")) if sure else 0,
+            source_rank(r["source"]) if sure else 0, -r["score"], r.get("age_days") or 0)
 
 
 def can_start() -> bool:
@@ -206,44 +227,52 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
             for r in out["results"]:  # mit den heutigen Regeln neu bewerten, ohne die Quellen zu fragen
                 r.update(scoring.score(book, r, siblings))
             _mark_blocked(book_id, out["results"])
-            out["results"].sort(key=lambda r: ({"sicher": 0, "unsicher": 1, "verworfen": 2}[r["verdict"]],
-                                             bool(r.get("bundle")) if r["verdict"] == "sicher" else 0, -r["score"]))
+            out["results"].sort(key=_rank)
             return {**out, "book": book_info(book), "searched_at": row["searched_at"], "cached": True, "listed": _listed(book_id),
                     "can_start": can_start()}
-    sources = [{"key": "usenet", "name": "Usenet", "active": usenet.configured()},
-               {"key": "audiobookbay", "name": "AudioBookBay", "active": torrent.configured()}]
-    sources += [{"key": s.key, "name": s.name, "active": plugins.active_for(s, book)} for s in plugins.sources()]
+    sources = [{"key": x["key"], "name": x["name"],
+                "active": plugins.active_for(plugins.get(x["key"]), book) if x["key"] not in BUILTIN else x["active"]}
+               for x in sources_view()]
     enough = None
     if early_stop:
         blocked = set(rejected_reasons(book_id)) | {r["guid"] for r in c.execute("SELECT guid FROM book_reject WHERE book_id=?", (book_id,))} | set(hidden(book_id))
         takes = wrong_takes(book_id)
         enough = lambda found: _sure_single(book, siblings, found, blocked, takes)
-    results, errors = usenet.search(book, enough=enough) if usenet.configured() else ([], ["Usenet ist nicht eingerichtet"])
-    paused = usenet.paused() if usenet.configured() else []
-    if torrent.configured() and not (enough and enough(results)):
-        more, errs = torrent.search(usenet.abb_queries(book))
-        results += more
-        errors += errs
-    # Erweiterte Quellen (meist langsame Seiten) nur fragen, wenn bis hier nichts Sicheres gefunden ist
     hid = hidden(book_id)
     def sure() -> bool:
         return any(scoring.score(book, r, siblings)["verdict"] == "sicher" for r in results if r["guid"] not in hid)
-    q = usenet.slow_queries(book)
-    for src in plugins.sources():
-        if plugins.active_for(src, book) and not sure():
+    results, errors, paused = [], [], []
+    slow = None
+    # Quellen in der eingestellten Reihenfolge. Usenet und AudioBookBay fallen nur in der Automatik weg, wenn schon
+    # ein sicherer Einzelband da ist; Erweiterungen (meist langsame Seiten) immer, sobald irgendetwas Sicheres da ist.
+    for key in source_order():
+        if key == "usenet":
+            if not usenet.configured():
+                errors.append("Usenet ist nicht eingerichtet")
+                continue
+            if enough and results and enough(results):
+                continue
+            more, errs = usenet.search(book, enough=enough)
+            paused = usenet.paused()
+        elif key == "audiobookbay":
+            if not torrent.configured() or (enough and enough(results)):
+                continue
+            more, errs = torrent.search(usenet.abb_queries(book))
+        else:
+            src = plugins.get(key)
+            if not plugins.active_for(src, book) or sure():
+                continue
+            slow = slow or usenet.slow_queries(book)
             try:
-                more, errs = src.search(q)
+                more, errs = src.search(slow)
             except Exception as exc:  # noqa: BLE001 - eine Erweiterung darf die Suche nicht abbrechen
                 more, errs = [], [f"{src.name}: {exc}"]
-            results += more
-            errors += errs
+        results += more
+        errors += errs
     for r in results:
         r.update(scoring.score(book, r, siblings))
     _mark_blocked(book_id, results)
-    order = {"sicher": 0, "unsicher": 1, "verworfen": 2}
-    # bei sicheren Treffern: Einzelband vor Sammelband, dann die Quellenreihenfolge
-    results.sort(key=lambda r: (order[r["verdict"]], bool(r.get("bundle")) if r["verdict"] == "sicher" else 0, source_rank(r["source"]) if r["verdict"] == "sicher" else 0,
-                                -r["score"], r.get("age_days") or 0))
+    results.sort(key=_rank)
     out = {"book": book_info(book),
            "results": results, "errors": errors, "sources": sources, "queries": usenet.queries(book), "paused": paused}
     # Treffer aufbewahren (ohne Download-Adressen), damit sie später sofort wieder da sind

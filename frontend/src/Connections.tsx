@@ -4,9 +4,10 @@ import { api } from './api'
 import { Button } from './ui'
 import { t } from './i18n'
 import { FolderForm } from './Folders'
+import { SourceOrderForm } from './SourceOrder'
 
 export interface CfgField { name: string; kind: string; group: string; source: 'db' | 'env' | 'default'; value: string; set?: boolean }
-export interface CfgView { fields: Record<string, CfgField>; langs: ('en' | 'de')[]; speech: boolean; plugins: string[] }
+export interface CfgView { fields: Record<string, CfgField>; langs: ('en' | 'de')[]; speech: boolean; plugins: string[]; sources: { key: string; name: string; active: boolean }[] }
 interface Library { id: string; name: string; folders: string[] }
 interface TestResult { ok: boolean; text: string; libraries?: Library[]; indexers?: Indexer[] }
 
@@ -19,7 +20,7 @@ type Def = { name: string; label: string; hint?: string; type?: 'text' | 'passwo
 const uc = (v: Record<string, string>) => (v.USENET_CLIENT || 'sabnzbd').toLowerCase()
 const tc = (v: Record<string, string>) => (v.TORRENT_CLIENT || 'qbittorrent').toLowerCase()
 const debrid = (v: Record<string, string>) => ['realdebrid', 'torbox'].includes(tc(v))
-export interface Group { key: string; title: string; text: string; test?: string; fields: Def[]; optional?: boolean; libraries?: boolean }
+export interface Group { key: string; title: string; text: string; test?: string; fields: Def[]; optional?: boolean; libraries?: boolean; later?: boolean }
 
 // Audible-Stores wie in Audiobookshelf; ASINs gelten je Store
 const REGIONS = [['us', 'audible.com'], ['uk', 'audible.co.uk'], ['ca', 'audible.ca'], ['au', 'audible.com.au'], ['de', 'audible.de'],
@@ -92,6 +93,10 @@ export const GROUPS: Group[] = [
     ],
   },
   {
+    // nicht im Wizard: erst sinnvoll, wenn mehrere Quellen eingerichtet sind
+    key: 'sources', title: t('Reihenfolge der Quellen'), text: '', later: true, fields: [{ name: 'SOURCE_ORDER', label: '' }],
+  },
+  {
     key: 'notify', title: t('Meldungen'), test: 'notify', optional: true, text: t('Meldungen über ntfy und/oder einen Webhook (Discord, Slack, Teams oder eigener Empfänger mit JSON). Push im Browser geht auch ohne. Der Test schickt eine Testmeldung an den Webhook.'),
     fields: [
       { name: 'NTFY_URL', label: 'ntfy-Adresse' },
@@ -115,9 +120,11 @@ const PATHS = new Set(['LIBRARY_EN_ROOT', 'LIBRARY_DE_ROOT', 'LIBRARY_TRASH', 'U
 
 type FormProps = { group: Group; cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string }
 
-/** Ein Abschnitt Verbindungen; die Ordnerstruktur hat ein eigenes Formular. */
+/** Ein Abschnitt Verbindungen; Ordnerstruktur und Reihenfolge der Quellen haben eigene Formulare. */
 export function GroupForm(props: FormProps) {
-  return props.group.key === 'folders' ? <FolderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} /> : <ServiceForm {...props} />
+  if (props.group.key === 'folders') return <FolderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
+  if (props.group.key === 'sources') return <SourceOrderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
+  return <ServiceForm {...props} />
 }
 
 /** Felder, Test, Speichern. onSaved bekommt den neuen Stand. */

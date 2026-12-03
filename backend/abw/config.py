@@ -22,7 +22,7 @@ REGIONS = {"us": ("audible.com", "audible"), "uk": ("audible.co.uk", "audible.uk
 @dataclass(frozen=True)
 class Field:
     env: str                # Umgebungsvariable mit dem Grundwert
-    kind: str = "str"       # str, url, ids, path, bool, float, secret, scheme
+    kind: str = "str"       # str, url, ids, keys, path, bool, float, secret, scheme
     default: str = ""
     group: str = ""         # Abschnitt in den Einstellungen
 
@@ -65,6 +65,8 @@ FIELDS: dict[str, Field] = {
     "TORRENT_COMPLETE_ROOT": Field("TORRENT_COMPLETE_ROOT", "path", "/torrent-complete", "qbit"),
     # Fertige Torrents weiter verteilen (private Tracker); ABW lässt Torrent und Ordner dann dem Download-Programm
     "TORRENT_SEED": Field("ABW_TORRENT_SEED", "bool", "0", "qbit"),
+    # Reihenfolge der Quellen beim Suchen, Kennungen mit Komma; fehlende kommen in der Grundreihenfolge dahinter
+    "SOURCE_ORDER": Field("ABW_SOURCE_ORDER", "keys", "", "sources"),
     "NTFY_URL": Field("NTFY_URL", "url", "", "notify"),
     "NTFY_TOPIC": Field("NTFY_TOPIC", "str", "", "notify"),
     "NTFY_TOKEN": Field("NTFY_TOKEN", "secret", "", "notify"),
@@ -114,6 +116,8 @@ def _typed(name: str, text: str):
         return text.strip().rstrip("/")
     if kind == "ids":
         return [int(x) for x in text.split(",") if x.strip().isdigit()]
+    if kind == "keys":
+        return list(dict.fromkeys(x.strip().lower() for x in text.split(",") if x.strip()))
     if kind == "path":
         return Path(text) if text.strip() else None
     if kind == "bool":

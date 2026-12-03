@@ -303,6 +303,7 @@ def region_changed(lang: str) -> int:
 
 
 ENDED_AGE_DAYS = 30  # beendete Serien: nur noch monatlich, falls der Autor doch weiterschreibt
+SYNC = {"done": 0, "total": 0}  # Stand des laufenden Abgleichs für den Hinweis über der Serienliste
 
 
 def sync_series(progress=lambda msg: None, max_age_days: float = 3) -> str:
@@ -316,9 +317,11 @@ def sync_series(progress=lambda msg: None, max_age_days: float = 3) -> str:
         " OR e.synced_at < CASE WHEN s.ended IS NULL THEN ? ELSE ? END"
         " ORDER BY e.synced_at IS NOT NULL, e.synced_at", (limit, ended_limit))]
     errors = 0
+    SYNC.update(done=0, total=len(ids))
     for i, eid in enumerate(ids, 1):
         if sync_edition(eid) != "ok":
             errors += 1
+        SYNC["done"] = i
         if i % 5 == 0 or i == len(ids):
             progress(f"{i} von {len(ids)} Serien abgeglichen")
     return f"{len(ids)} Serien abgeglichen, {errors} ohne Audible-Treffer"

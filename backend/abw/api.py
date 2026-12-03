@@ -214,6 +214,15 @@ def public(s: dict, with_books: bool = False, user_id: int | None = None) -> dic
     return {**s, "editions": eds}
 
 
+@app.get("/api/series/sync")
+def series_sync():
+    """Stand des Audible-Abgleichs: Hinweis über der Serienliste, solange Serien noch nicht abgeglichen sind."""
+    st = tasks.status("series")
+    if st["next"]:  # überfällig heisst: startet in den nächsten Sekunden
+        st["next"] = max(st["next"], datetime.now(timezone.utc).isoformat())
+    return {**st, **(audible.SYNC if st["running"] else {"done": 0, "total": 0})}
+
+
 @app.get("/api/series")
 def series_list(request: Request):
     return [{**public(s), "sort": db.norm(s["name"])} for s in sorted(load(request.state.user["id"]).values(), key=lambda s: db.norm(s["name"]))]
@@ -432,7 +441,7 @@ def external(request: Request) -> bool:
 
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Prüfen, Aufgaben, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
-USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch)?)?|singles(/[^/]+)?|library/tags|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
+USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch)?|/sync)?|singles(/[^/]+)?|library/tags|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
                        r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
 USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
                         r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
@@ -1067,7 +1076,8 @@ def _config_view() -> dict:
         # Zugangsdaten verlassen den Server nie, die Oberfläche sieht nur, ob einer gesetzt ist
         item.update({"value": "", "set": bool(value)} if f.kind == "secret" else {"value": value})
         out[name] = item
-    return {"fields": out, "langs": config.LANGS, "speech": verify.speech_available(), "plugins": plugins.errors}
+    return {"fields": out, "langs": config.LANGS, "speech": verify.speech_available(), "plugins": plugins.errors,
+            "sources": search.sources_view()}
 
 
 def setup_complete() -> bool:
@@ -1117,6 +1127,8 @@ def config_put(body: ConfigSave):
                 raise HTTPException(400, f"{name}: nur Zahlen mit Komma getrennt")
             if f.kind == "path" and value and not value.startswith("/"):
                 raise HTTPException(400, f"{name}: Pfad muss mit / beginnen")
+            if f.kind == "keys" and value and not re.fullmatch(r"[\w-]+(\s*,\s*[\w-]+)*", value):
+                raise HTTPException(400, f"{name}: nur Kennungen mit Komma getrennt")
             if f.kind == "region" and value and value.lower() not in config.REGIONS:
                 raise HTTPException(400, f"{name}: unbekannter Audible-Store")
             if f.kind == "scheme" and (err := folders.problem(value, single=name == "FOLDER_SINGLE")):

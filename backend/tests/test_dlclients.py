@@ -131,3 +131,44 @@ def test_eingerichtet_je_client(monkeypatch):
     assert not torrent.client_ready()  # qBittorrent braucht Benutzer
     monkeypatch.setattr(config, "TORRENT_CLIENT", "unsinn")
     assert dlclients.torrent_client() == "qbittorrent"
+
+
+def _rd(monkeypatch, info: dict, unrestrict=None):
+    def handler(request):
+        if request.url.path.endswith("/unrestrict/link"):
+            link = dict(httpx.QueryParams(request.content.decode()))["link"]
+            return httpx.Response(200, json=unrestrict[link])
+        return httpx.Response(200, json=info)
+    rd = dlclients.RealDebrid(key="k")
+    rd.http = httpx.Client(base_url=rd.BASE, transport=httpx.MockTransport(handler))
+    return rd
+
+
+def test_realdebrid_ohne_quelle_und_stillstand(monkeypatch):
+    dlclients._rd_seen.clear()
+    rd = _rd(monkeypatch, {"status": "downloading", "progress": 0, "seeders": 0, "added": "2026-12-01T10:00:00.000Z"})
+    assert rd.get("t1", "abw-1-x")["state"] == "meta"  # tot: das Aufgeben nach META_TIMEOUT_MIN greift
+    info = {"status": "downloading", "progress": 40, "seeders": 2, "added": "2026-12-01T10:00:00.000Z"}
+    rd = _rd(monkeypatch, info)
+    first = rd.get("t2", "abw-2-x")["last_activity"]
+    dlclients._rd_seen["t2"] = (40, first - 50000)  # seit langem kein Fortschritt
+    assert rd.get("t2", "abw-2-x")["last_activity"] == first - 50000
+    info["progress"] = 41
+    assert rd.get("t2", "abw-2-x")["last_activity"] > first - 10
+
+
+def test_realdebrid_behaelt_unterordner(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "TORRENT_COMPLETE_ROOT", tmp_path)
+    info = {"status": "downloaded", "bytes": 10, "added": "2026-12-01T10:00:00.000Z", "links": ["L1", "L2"],
+            "files": [{"id": 1, "path": "/CD1/01.mp3", "selected": 1}, {"id": 2, "path": "/cover.nfo", "selected": 0},
+                      {"id": 3, "path": "/CD2/01.mp3", "selected": 1}]}
+    rd = _rd(monkeypatch, info, {"L1": {"filename": "01.mp3", "download": "https://cdn/1"},
+                                 "L2": {"filename": "01.mp3", "download": "https://cdn/2"}})
+    got = []
+    monkeypatch.setattr(dlclients, "_local", lambda marker, files_fn, total: got.extend(files_fn()) or {"state": "downloading", "progress": 0.9})
+    rd.get("t3", "abw-3-x")
+    assert got == [("/CD1/01.mp3", "https://cdn/1"), ("/CD2/01.mp3", "https://cdn/2")]
+    info["links"] = ["L1"]  # Real-Debrid hat gepackt: Anzahl passt nicht, Dateiname vom Dienst
+    got.clear()
+    rd.get("t3", "abw-3-x")
+    assert got == [("01.mp3", "https://cdn/1")]

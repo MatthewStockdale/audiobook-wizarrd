@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
-import { useData, useHead, type Flag, type LibraryTags, type Series, type SingleGroup } from '../api'
+import { api, useData, useHead, type Flag, type LibraryTags, type Series, type SingleGroup } from '../api'
 import { SeriesCard, SingleCard } from '../SeriesCard'
 import { Chip, Empty, ErrorBox, GRID, Page, SkeletonGrid, STATUS } from '../ui'
 import { FilterButton, FilterGroup } from '../FilterButton'
@@ -8,6 +8,7 @@ import { useAdmin, useLangs } from '../session'
 import { Link } from 'react-router-dom'
 import type { SetupState } from '../SetupWizard'
 import { t } from '../i18n'
+import { fmtTime } from '../dates'
 
 /** Eine Karte der Serienansicht: echte Serie oder «Autor – Einzelbücher». */
 type Item = { kind: 'series'; s: Series; key: string } | { kind: 'single'; g: SingleGroup; key: string }
@@ -111,6 +112,7 @@ export default function SeriesPage() {
           {t('Die Automatik ist aus: ABW sucht, lädt und legt nichts selbst ab.')}{' '}<Link to="/verwaltung/automatik" className="font-semibold text-accent underline-offset-4 hover:underline">{t('Automatik einschalten')}</Link>
         </p>
       )}
+      {data && <SyncHint pending={data.filter(s => s.flags.includes('unknown')).length} onDone={reload} />}
       <div className="mb-5">
         <div className="relative sm:max-w-sm">
           <label htmlFor="series-search" className="sr-only">{t('Serie, Buch oder Autor suchen')}</label>
@@ -186,6 +188,34 @@ export default function SeriesPage() {
         </FilterGroup>
       </FilterButton>
     </Page>
+  )
+}
+
+type SyncState = { running: boolean; queued: boolean; next: string | null; done: number; total: number }
+
+/** Serien ohne Audible-Abgleich: zeigt, dass der Abgleich im Hintergrund läuft und wie weit er ist; Administratoren stossen ihn an. */
+function SyncHint({ pending, onDone }: { pending: number; onDone: () => void }) {
+  const admin = useAdmin()
+  // Nur solange Serien offen sind, und dann alle zehn Sekunden: die Abfrage ist billig
+  const { data: st, reload } = useData<SyncState>(pending ? '/series/sync' : null, 10000)
+  const active = !!st && (st.running || st.queued)
+  // Nach dem Lauf die Serienliste neu laden, damit die Abzeichen stimmen
+  const was = useRef(false)
+  useEffect(() => {
+    if (was.current && !active) onDone()
+    was.current = active
+  }, [active, onDone])
+  if (!pending || !st) return null
+  const start = async () => { try { await api('/tasks/series/run', { method: 'POST' }); reload() } catch { /* nächster planmässiger Lauf */ } }
+  return (
+    <p role="status" className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+      {st.running && st.total
+        ? t('Abgleich mit Audible läuft: {{v0}} von {{v1}} Serien.', { v0: st.done, v1: st.total })
+        : active ? t('Der Abgleich mit Audible startet gleich.')
+        : t('{{v0}} Serien sind noch nicht mit Audible abgeglichen. Das geschieht im Hintergrund, ohne Automatik.', { v0: pending })}
+      {!active && st.next && <> {t('Nächster Lauf: {{v0}}.', { v0: fmtTime(st.next) })}</>}
+      {!active && admin && <>{' '}<button type="button" onClick={start} className="font-semibold text-accent underline-offset-4 hover:underline">{t('Jetzt abgleichen')}</button></>}
+    </p>
   )
 }
 

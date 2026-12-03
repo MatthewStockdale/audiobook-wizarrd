@@ -835,5 +835,6 @@
  "bestanden (Sammelband aufgeteilt)": "passed (omnibus split)",
  "Audible kennt diese Serie im eingestellten Store nicht": "Audible does not know this series in the selected store",
  "{0}: unbekannter Audible-Store": "{0}: unknown Audible store",
- "Ungültige Serveradresse in der Anfrage.": "Invalid server address in the request."
+ "Ungültige Serveradresse in der Anfrage.": "Invalid server address in the request.",
+ "{0}: nur Kennungen mit Komma getrennt": "{0}: identifiers separated by commas only"
 }

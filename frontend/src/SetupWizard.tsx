@@ -70,7 +70,7 @@ function DisplayStep() {
 export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () => void }) {
   const cfg = useData<CfgView>('/config')
   const [setup, setSetup] = useState(state)
-  const steps = ['welcome', ...(state.auth ? [] : ['account']), 'display', ...GROUPS.map(g => g.key), 'done']
+  const steps = ['welcome', ...(state.auth ? [] : ['account']), 'display', ...GROUPS.filter(g => !g.later).map(g => g.key), 'done']
   const [i, setI] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const step = steps[i]

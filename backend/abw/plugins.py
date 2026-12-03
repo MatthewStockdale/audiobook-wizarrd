@@ -6,7 +6,7 @@ Funktion register(plugins) anbieten, die mit plugins.add_source(...) Quellen anm
 
 Eine Quelle ist ein Objekt mit diesen Angaben:
   key, name            Kennung (in der Datenbank gespeichert) und Anzeigename
-  order                Rang bei gleich guten sicheren Treffern (Usenet 0, AudioBookBay 1, Standard 5)
+  order                Platz in der Grundreihenfolge nach Usenet und AudioBookBay (Standard 5); in den Einstellungen änderbar
   root                 Ordner der fertigen Downloads aus Sicht von ABW (Path)
   configured()         ist die Quelle eingerichtet?
   active_for(book)     für diesen Band durchsuchen? (optional, sonst configured())
@@ -16,7 +16,7 @@ Eine Quelle ist ein Objekt mit diesen Angaben:
   status(rows)         {download.id: {"state": queued|downloading|arrived|failed, "progress", "error"}}
   can_start()          kann gerade ein Download gestartet werden?
   diagnose()           optional: Liste von (Name, eingerichtet, Beschreibung) für die Einstellungen
-Erweiterte Quellen werden nur gefragt, solange Usenet und AudioBookBay nichts Sicheres gefunden haben.
+Erweiterte Quellen werden nur gefragt, solange die Quellen vor ihnen nichts Sicheres gefunden haben.
 """
 import importlib
 import logging

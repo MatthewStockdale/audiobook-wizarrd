@@ -96,3 +96,30 @@ def test_failed_or_declined_hit_is_not_enough(monkeypatch):
               (bid, "usenet", "R", "s1", "abw-test-early", "failed", "2026", "2026"))
     search.guided(bid, early_stop=True)
     assert not seen[0]([SAFE]) and len(torrent_calls) == 1
+
+
+def test_source_order_from_settings(monkeypatch):
+    """Eingestellte Reihenfolge zuerst, fehlende Quellen in der Grundreihenfolge dahinter, Unbekanntes fällt weg."""
+    monkeypatch.setattr(config, "SOURCE_ORDER", ["audiobookbay", "weg"])
+    assert search.source_order()[:2] == ["audiobookbay", "usenet"]
+    assert search.source_rank("audiobookbay") < search.source_rank("usenet")
+    monkeypatch.setattr(config, "SOURCE_ORDER", [])
+    assert search.source_order()[:2] == ["usenet", "audiobookbay"]
+
+
+def test_automatic_search_asks_audiobookbay_first_when_set(monkeypatch):
+    c, bid, seen, torrent_calls = _setup(monkeypatch, [SAFE])
+    abb = {**SAFE, "guid": "t1", "source": "audiobookbay"}
+    monkeypatch.setattr(torrent, "search", lambda q: (torrent_calls.append(q) or [dict(abb)], []))
+    monkeypatch.setattr(config, "SOURCE_ORDER", ["audiobookbay", "usenet"])
+    res = search.guided(bid, early_stop=True)
+    assert len(torrent_calls) == 1 and seen == []  # sicherer Treffer bei ABB: Usenet nicht mehr gefragt
+    assert res["results"][0]["guid"] == "t1" and [s["key"] for s in res["sources"]][:2] == ["audiobookbay", "usenet"]
+
+
+def test_safe_hits_ranked_by_source_order(monkeypatch):
+    c, bid, seen, torrent_calls = _setup(monkeypatch, [SAFE])
+    monkeypatch.setattr(torrent, "search", lambda q: ([{**SAFE, "guid": "t1", "source": "audiobookbay"}], []))
+    assert search.guided(bid)["results"][0]["guid"] == "s1"
+    monkeypatch.setattr(config, "SOURCE_ORDER", ["audiobookbay"])
+    assert search.guided(bid)["results"][0]["guid"] == "t1"

@@ -18,7 +18,7 @@ export const STATUS: Record<Flag | BookState, { label: string; icon: LucideIcon;
   ended: { label: t('Vom Autor beendet'), icon: BookCheck, color: 'var(--ok)' },
   complete: { label: t('Abgeschlossen'), icon: CheckCircle2, color: 'var(--ok)' },
   owned: { label: t('Vorhanden'), icon: CheckCircle2, color: 'var(--ok)' },
-  unknown: { label: t('Ungeprüft'), icon: CircleHelp, color: 'var(--faint)' },
+  unknown: { label: t('Abgleich offen'), icon: CircleHelp, color: 'var(--faint)' },
   single: { label: t('Einzelbuch'), icon: BookOpen, color: 'var(--faint)' },
   absent: { label: t('Nicht bei Audible'), icon: SearchX, color: 'var(--faint)' },
   unmonitored: { label: t('Nicht überwacht'), icon: EyeOff, color: 'var(--faint)' },

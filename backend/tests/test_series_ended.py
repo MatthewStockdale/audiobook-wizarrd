@@ -60,3 +60,14 @@ def test_neuer_band_hebt_beendet_auf():
     assert c.execute("SELECT ended FROM series WHERE id=?", (sid,)).fetchone()[0] == "2026-01-01"
     audible._merge(c, ed, "SER", [child("A1", "1"), child("A2", "2", "2200-01-01")])
     assert c.execute("SELECT ended FROM series WHERE id=?", (sid,)).fetchone()[0] is None
+
+
+def test_abgleich_stand_fuer_die_serienliste(monkeypatch):
+    c, sid, eid = setup()
+    monkeypatch.setattr(audible, "sync_edition", lambda e: "ok")
+    audible.sync_series()
+    assert audible.SYNC == {"done": 1, "total": 1}
+    assert api.USER_READ.match("/api/series/sync")  # auch für Benutzer ohne Adminrechte
+    st = TestClient(api.app).get("/api/series/sync").json()
+    assert not st["running"] and st["done"] == 0 and st["total"] == 0  # Zähler nur während eines Laufs
+    assert set(st) == {"running", "queued", "next", "done", "total"}

@@ -207,7 +207,7 @@ export default function StatsPage() {
         <Tile label={t('Gehört')} value={fmtNum(en.finished + de.finished)} sub={t('{{v0}} Stunden beendet', { v0: fmtNum(en.finished_hours + de.finished_hours) })} />
         <Tile label={t('Fehlende Bände')} value={fmtNum(en.missing + de.missing)} sub={t('{{v0}} englisch, {{v1}} deutsch (überwachte Fassungen)', { v0: en.missing, v1: de.missing })} />
         <Tile label={t('Angekündigt')} value={fmtNum(en.upcoming + de.upcoming)} sub={t('{{v0}} englisch, {{v1}} deutsch', { v0: en.upcoming, v1: de.upcoming })} />
-        <Tile label={t('Ohne Audible-Abgleich')} value={fmtNum(s.without_audible)} sub={t('Serien, die noch nicht geprüft sind (Einzelbücher und Titel, die Audible nicht führt, zählen nicht)')} />
+        <Tile label={t('Ohne Audible-Abgleich')} value={fmtNum(s.without_audible)} sub={t('Serien, die noch nicht mit Audible abgeglichen sind (Einzelbücher und Titel, die Audible nicht führt, zählen nicht)')} />
       </div>
       <Section title={t('Aktivität')} hint={t('Letzte 24 Stunden und letzte 7 Tage')}><Activity d1={s.activity.d1} d7={s.activity.d7} /></Section>
       <div className="grid grid-cols-1 gap-x-6 lg:grid-cols-2">
