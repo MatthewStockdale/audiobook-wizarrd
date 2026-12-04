@@ -205,14 +205,16 @@ function Shell() {
     <div className="fixed inset-0 flex flex-col lg:static lg:block lg:min-h-dvh">
       <header className="z-30 shrink-0 border-b border-line bg-bg/90 backdrop-blur lg:sticky lg:top-0">
         <div className="flex h-[60px] items-center gap-2 px-4 sm:px-6">
-          <NavLink to="/" className="mr-2 flex shrink-0 items-center gap-2.5" aria-label={t('AudioBook Wizarrd, zur Serienübersicht')}>
+          {/* Schmale Bildschirme und grosse Schrift: der Name kürzt sich, die Knöpfe rechts bleiben ganz sichtbar */}
+          <NavLink to="/" className="mr-2 flex min-w-0 flex-1 items-center gap-2.5" aria-label={t('AudioBook Wizarrd, zur Serienübersicht')}>
             <Logo size={38} />
-            <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight">{t('AudioBook Wizarrd')}</span>
+            <span className="truncate font-[family-name:var(--font-display)] text-lg font-bold tracking-tight">{t('AudioBook Wizarrd')}</span>
           </NavLink>
-          <div className="flex-1" />
-          {admin && <WorkshopLink counts={counts} on={area?.key === 'werkstatt'} />}
-          <NotificationBell />
-          <ProfileMenu theme={theme} setTheme={setTheme} />
+          <div className="flex shrink-0 items-center gap-2">
+            {admin && <WorkshopLink counts={counts} on={area?.key === 'werkstatt'} />}
+            <NotificationBell />
+            <ProfileMenu theme={theme} setTheme={setTheme} />
+          </div>
         </div>
       </header>
       <DialogHost />
@@ -331,14 +333,16 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
         const big = a.key === MIDDLE
         return (
           <Link key={a.key} to={on ? a.items[0].to : lastVisit[a.key] ?? a.items[0].to} aria-current={on ? 'page' : undefined}
-            className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors duration-150 ${big ? 'font-semibold' : 'font-medium'} ${
+            title={a.label}
+            className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] transition-colors duration-150 ${big ? 'font-semibold' : 'font-medium'} ${
               on ? 'text-accent' : big ? 'text-text' : 'text-muted hover:text-text'}`}>
             {/* «Hören» als flache Pille in der Leiste, nicht herausgehoben */}
             <span className={`relative ${big ? `grid h-8 w-16 place-items-center rounded-full transition-colors ${on ? 'bg-accent-strong text-on-accent' : 'bg-surface-2'}` : ''}`}>
               <Icon size={big ? 24 : 22} aria-hidden />
               {n > 0 && <span className={`absolute ${big ? '-right-2 -top-1.5' : '-right-3.5 -top-1.5'}`}><Count n={n} /></span>}
             </span>
-            {a.label}
+            {/* eine Zeile, auch bei langen Übersetzungen («Historique d'écoute»): sonst rutschen die Symbole aus der Reihe */}
+            <span className="w-full truncate text-center">{a.label}</span>
           </Link>
         )
       })}

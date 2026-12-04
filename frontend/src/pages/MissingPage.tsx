@@ -69,7 +69,8 @@ export default function MissingPage() {
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
             {list.slice(0, shown).map(e => (
               <li key={e.id} className="flex flex-wrap items-center gap-3 p-3">
-                <Link to={`/serie/${e.series_id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                {/* Handy: Titelzeile über die ganze Breite, Knöpfe darunter; ab sm alles in einer Zeile */}
+                <Link to={`/serie/${e.series_id}`} className="flex min-w-0 basis-full items-center gap-3 sm:basis-0 sm:flex-1">
                   <Cover src={e.cover} alt="" className="h-14 w-14 shrink-0 rounded-lg opacity-80 saturate-50" />
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 text-xs text-muted"><LangTag lang={e.lang} /><span className="truncate">{e.series}{e.sequence ? t(', Band {{v0}}', { v0: e.sequence }) : ''}</span></p>
@@ -78,8 +79,10 @@ export default function MissingPage() {
                   </div>
                 </Link>
                 <p className="tabular hidden w-24 shrink-0 text-right text-sm text-muted sm:block">{e.release_date ? fmtDate(e.release_date) : ''}</p>
-                <AutoSearch e={e} />
-                {admin && <button type="button" onClick={() => setPick(e)} className={btn}><Search size={13} aria-hidden />{t('Suchen')}</button>}
+                <div className="flex flex-wrap gap-2 pl-[68px] sm:pl-0">
+                  <AutoSearch e={e} />
+                  {admin && <button type="button" onClick={() => setPick(e)} className={btn}><Search size={13} aria-hidden />{t('Suchen')}</button>}
+                </div>
               </li>
             ))}
           </ul>
