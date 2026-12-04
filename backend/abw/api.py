@@ -2641,13 +2641,21 @@ def calendar(user_id: int | None = None) -> list[dict]:
 @app.get("/api/missing")
 def missing(request: Request):
     """Fehlende, schon erschienene Bände aller Serien, neueste zuerst (wie «Wanted» in Sonarr). Bände, die die
-    Automatik sucht oder deren Suche fehlschlug, gehören dazu (state sagt, welcher Fall)."""
+    Automatik sucht oder deren Suche fehlschlug, gehören dazu (state sagt, welcher Fall).
+
+    group ordnet nicht überwachte Fassungen ein: «other_lang», wenn die Serie in einer anderen Sprache im Bestand ist
+    (owned_langs nennt sie), sonst «off» (von Hand abgeschaltet oder ohne Band im Bestand)."""
+    off = {r[0] for r in db.conn().execute("SELECT id FROM edition WHERE monitored=0")}
     out = []
     for s in load(me(request)["id"]).values():
+        have = sorted({e["lang"] for e in s["editions"] if e["owned"]})
         for e in s["editions"]:
+            others = [lang for lang in have if lang != e["lang"]]
+            group = "monitored" if e["monitored"] else "other_lang" if others and e["id"] not in off else "off"
             for b, st in zip(e["_books"], e["_states"]):
                 if st in ("missing", "searching", "failed"):
                     out.append({"id": b["id"], "series_id": s["id"], "series": e["name"], "lang": e["lang"], "monitored": e["monitored"], "state": st,
+                                "group": group, "owned_langs": others,
                                 "title": titles.display(b["title"], e["name"]), "sequence": b["sequence"],
                                 "release_date": b["release_date"], "runtime_min": b["runtime_min"], "narrator": b["narrator"],
                                 "cover": cover_of(b), "author": abs_mod.primary_author(b["author"]), "asin": b["asin"]})

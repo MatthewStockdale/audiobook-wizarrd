@@ -1679,6 +1679,9 @@
  "{{v0}} gesetzt": "{{v0}} défini",
  "{{v0}} zu prüfen": "{{v0}} à vérifier",
  "{{v0}}, gesetzt {{v1}}": "{{v0}}, défini le {{v1}}",
- "Nicht überwachte Fassungen": "Versions non surveillées",
- "In den nicht überwachten Fassungen fehlt kein erschienener Band.": "Aucun tome paru ne manque dans les versions non surveillées."
+ "Überwacht": "Surveillées",
+ "Andere Sprache": "Autre langue",
+ "Abgeschaltet": "Désactivées",
+ "In dieser Auswahl fehlt kein erschienener Band.": "Aucun tome paru ne manque dans cette sélection.",
+ "Im Bestand auf {{v0}}": "Possédée en {{v0}}"
 }

@@ -59,3 +59,12 @@ def test_fehlend_nur_erschienene_neueste_zuerst():
     finally:
         db.set_setting("auto_search", "0")
     assert [(g["asin"], g["state"]) for g in got] == [("A3", "searching"), ("A2", "searching")]
+    assert {g["group"] for g in got} == {"monitored"}
+    # Deutsche Fassung derselben Serie ohne Bestand: «andere Sprache»; von Hand abgeschaltet: «abgeschaltet»
+    de = c.execute("INSERT INTO edition(series_id, lang, name, norm) VALUES(?,?,?,?)", (sid, "de", "Zyklus F (German Edition)", "zyklusfde")).lastrowid
+    c.execute("INSERT INTO book(edition_id, lang, asin, title, sequence, seq, owned, release_date) VALUES(?,?,?,?,?,?,0,?)", (de, "de", "D1", "Band 1", "1", 1.0, "2022-01-01"))
+    sid2 = c.execute("INSERT INTO series(name, norm) VALUES('Zyklus G','zyklusg')").lastrowid
+    aus = c.execute("INSERT INTO edition(series_id, lang, name, norm, monitored) VALUES(?,?,?,?,0)", (sid2, "en", "Zyklus G", "zyklusg")).lastrowid
+    c.execute("INSERT INTO book(edition_id, lang, asin, title, sequence, seq, owned, release_date) VALUES(?,?,?,?,?,?,0,?)", (aus, "en", "G1", "Band 1", "1", 1.0, "2022-01-01"))
+    got = {g["asin"]: (g["group"], g["owned_langs"]) for g in TestClient(api.app).get("/api/missing").json()}
+    assert got["D1"] == ("other_lang", ["en"]) and got["G1"] == ("off", []) and got["A3"] == ("monitored", [])

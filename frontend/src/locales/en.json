@@ -1834,6 +1834,9 @@
  "{{v0}}, davon {{v1}} ohne Serie": "{{v0}}, of which {{v1}} not part of a series",
  "{{v0}}: {{v1}}": "{{v0}}: {{v1}}",
  "Ein markierter Sprecher liest ein neues Hörbuch (Audible.com und Audible.de, mit französischer Bibliothek auch Audible.fr; täglich geprüft).": "A followed narrator reads a new audiobook (Audible.com and Audible.de, plus Audible.fr with a French library; checked daily).",
- "Nicht überwachte Fassungen": "Unmonitored editions",
- "In den nicht überwachten Fassungen fehlt kein erschienener Band.": "No released book is missing from the unmonitored editions."
+ "Überwacht": "Monitored",
+ "Andere Sprache": "Other language",
+ "Abgeschaltet": "Turned off",
+ "In dieser Auswahl fehlt kein erschienener Band.": "No released book is missing in this selection.",
+ "Im Bestand auf {{v0}}": "Owned in {{v0}}"
 }
