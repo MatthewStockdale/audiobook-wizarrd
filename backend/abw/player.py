@@ -10,7 +10,7 @@ import httpx
 from fastapi import HTTPException
 
 from . import abs as abs_mod
-from . import config, db, listened
+from . import config, db, libraries, listened
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 
@@ -418,7 +418,7 @@ def _file_at(book, start: float) -> tuple[Path, float]:
         it = http.get(f"/api/items/{safe_id(book['abs_item_id'])}", params={"expanded": 1}).raise_for_status().json()
     files = sorted((f for f in (it.get("media") or {}).get("audioFiles") or [] if not f.get("exclude")),
                    key=lambda f: f.get("index") or 0)
-    folder = (config.LIBRARY_ROOT[book["lang"]] / book["rel_path"]).resolve()
+    folder = (libraries.root(book) / book["rel_path"]).resolve()
     offset = 0.0
     for f in files:
         dur = _num(f.get("duration")) or 0

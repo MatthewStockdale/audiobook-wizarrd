@@ -10,7 +10,7 @@ from urllib.parse import unquote
 
 from fastapi import HTTPException
 
-from . import config, db
+from . import config, db, libraries
 
 MAX_ENTRY = 10_000_000  # eine Datei im EPUB, entpackt
 MAX_TOTAL = 80_000_000  # alle gelesenen Dateien zusammen
@@ -133,7 +133,7 @@ def sections(path: Path) -> list[dict]:
 
 def epub_path(book) -> Path | None:
     """Das EPUB im Ordner des Hörbuchs (bei mehreren das grösste), oder None."""
-    folder = (config.LIBRARY_ROOT[book["lang"]] / book["rel_path"]).resolve()
+    folder = (libraries.root(book) / book["rel_path"]).resolve()
     if folder.is_file():
         return folder if folder.suffix.lower() == ".epub" else None
     try:

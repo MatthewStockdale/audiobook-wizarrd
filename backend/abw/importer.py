@@ -10,7 +10,7 @@ from datetime import datetime
 from collections import Counter
 from pathlib import Path
 
-from . import config, db, folders, plugins, verify
+from . import config, db, folders, libraries, plugins, verify
 
 KEEP = verify.AUDIO | {".jpg", ".jpeg", ".png", ".cue", ".nfo", ".opf", ".pdf"}
 
@@ -101,7 +101,8 @@ def teil_dir(target: Path, lang: str) -> Path:
     if str(tmp) in _ACTIVE:
         raise ValueError("Für diesen Band läuft gerade schon eine Ablage")
     if tmp.exists():
-        rel = tmp.relative_to(config.LIBRARY_ROOT[lang]) if tmp.is_relative_to(config.LIBRARY_ROOT[lang]) else Path(tmp.name)
+        root = config.lib_root(libraries.lib_for_path(lang, tmp), lang)
+        rel = tmp.relative_to(root) if tmp.is_relative_to(root) else Path(tmp.name)
         bin_dir = config.LIBRARY_TRASH / datetime.now().strftime("%Y-%m-%d") / lang / "abgebrochen" / f"{rel}-{datetime.now():%H%M%S-%f}"
         bin_dir.parent.mkdir(parents=True, exist_ok=True)
         os.rename(tmp, bin_dir)
@@ -169,7 +170,7 @@ def same_volume(folder_name: str, seq: str) -> bool:
 def plan(book: dict, download: dict) -> dict:
     """Was würde wohin kopiert? Ändert nichts."""
     c = db.conn()
-    root = config.LIBRARY_ROOT[book["lang"]]
+    root = libraries.root(book)
     # Ein Sammelband, der gerade in Einzelbände aufgeteilt wird («Book 1&2 - …»), versperrt seine Bände nicht
     siblings = [r["rel_path"] for r in c.execute(
         "SELECT rel_path FROM book WHERE edition_id=? AND owned=1 AND rel_path IS NOT NULL"
@@ -250,7 +251,7 @@ def quality(folder: Path) -> dict:
 
 def compare(book: dict, new_folder: Path) -> dict:
     """Zusatzprüfung für Bände, die schon im Bestand liegen: Ist der neue Band wirklich besser? Ändert nichts."""
-    old, new = quality(config.LIBRARY_ROOT[book["lang"]] / book["rel_path"]), quality(new_folder)
+    old, new = quality(libraries.root(book) / book["rel_path"]), quality(new_folder)
     want, source = verify.want_minutes(book)
     if source == "Bestand":
         want = old["minutes"]  # ohne Audible-Laufzeit: gemessene Länge des vorhandenen Buches (doppelte Formate einmal gezählt)
@@ -275,7 +276,7 @@ def compare(book: dict, new_folder: Path) -> dict:
 
 def replace_plan(book: dict, download: dict) -> dict:
     """Was würde ersetzt? Ändert nichts."""
-    root, src = config.LIBRARY_ROOT[book["lang"]], source_dir(download)
+    root, src = libraries.root(book), source_dir(download)
     target = root / (book.get("rel_path") or "")
     bin_dir = config.LIBRARY_TRASH / datetime.now().strftime("%Y-%m-%d") / book["lang"] / (book.get("rel_path") or "")
     files = _files(src)
@@ -335,7 +336,7 @@ def metadata(book: dict) -> dict:
         "narrators": [n.strip() for n in (book.get("narrator") or "").split(",") if n.strip()],
         "series": [f"{series} #{seq}" if seq else series] if series else [],
         "publishedYear": (book.get("release_date") or "")[:4] or None, "asin": book.get("asin"),
-        "language": {"en": "English", "de": "German"}[book["lang"]],
+        "language": {"en": "English", "de": "German", "fr": "French"}.get(book["lang"], "English"),
     }
 
 
@@ -374,7 +375,7 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
     if p.get("merge"):
         return _merge_into(book, src, target, p["files"])
     if target.exists():
-        bin_dir = config.LIBRARY_TRASH / datetime.now().strftime("%Y-%m-%d") / book["lang"] / target.relative_to(config.LIBRARY_ROOT[book["lang"]])
+        bin_dir = config.LIBRARY_TRASH / datetime.now().strftime("%Y-%m-%d") / book["lang"] / target.relative_to(libraries.root(book))
         if bin_dir.exists():
             raise ValueError("Im Papierkorb liegt heute schon ein Ordner dieses Buches")
     tmp = teil_dir(target, book["lang"])

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config, db, importer, scoring, torrent, usenet
+from . import config, db, importer, libraries, scoring, torrent, usenet
 
 
 def has_epub(path) -> bool:
@@ -28,21 +28,21 @@ def has_epub(path) -> bool:
 def scan(progress=lambda msg: None) -> str:
     c = db.conn()
     found = total = 0
-    for lang, root in config.LIBRARY_ROOT.items():
+    rows = c.execute("SELECT id, lang, library, edition_id, rel_path, epub FROM book WHERE owned=1 AND rel_path IS NOT NULL").fetchall()
+    for i, r in enumerate(rows):
+        root = libraries.root(r)
         if not root.is_dir():
             continue  # Bibliothek nicht eingebunden: bisherigen Stand behalten
-        rows = c.execute("SELECT id, rel_path, epub FROM book WHERE owned=1 AND lang=? AND rel_path IS NOT NULL", (lang,)).fetchall()
-        for i, r in enumerate(rows):
-            flag = 1 if has_epub(root / r["rel_path"]) else 0
-            if flag != (r["epub"] or 0):
-                c.execute("UPDATE book SET epub=? WHERE id=?", (flag, r["id"]))
-            found += flag
-            total += 1
-            if i % 250 == 0:
-                progress(f"{lang.upper()}: {i} von {len(rows)} Ordnern geprüft")
+        flag = 1 if has_epub(root / r["rel_path"]) else 0
+        if flag != (r["epub"] or 0):
+            c.execute("UPDATE book SET epub=? WHERE id=?", (flag, r["id"]))
+        found += flag
+        total += 1
+        if i % 250 == 0:
+            progress(f"{i} von {len(rows)} Ordnern geprüft")
     # Noch fehlende Bände mit vorab geladenem E-Book: gilt, solange das EPUB in seinem Ordner liegt
     for r in c.execute("SELECT id, lang, pre_path FROM book WHERE owned=0 AND pre_path IS NOT NULL").fetchall():
-        root = config.LIBRARY_ROOT[r["lang"]]
+        root = libraries.root(r)
         if root.is_dir() and not has_epub(root / r["pre_path"]):
             c.execute("UPDATE book SET epub=0, pre_path=NULL WHERE id=?", (r["id"],))
     c.execute("UPDATE book SET epub=0 WHERE owned=0 AND epub=1 AND pre_path IS NULL")
@@ -58,7 +58,7 @@ SAFE = 60
 POSSIBLE = 35  # ab hier wird ein Treffer versuchsweise geladen; die Prüfung des EPUB entscheidet
 ACTIVE = ("queued", "downloading", "arrived")
 OTHER_FORMAT = re.compile(r"\b(mobi|azw3?|pdf|cbz|cbr|kf8|lit|djvu|docx?|rtf|txt)\b", re.I)
-AUDIO = re.compile(r"\b(mp3|m4b|m4a|flac|audiobook|audio ?book|horbuch|hoerbuch|unabridged|ungekurzt|kbps)\b", re.I)
+AUDIO = re.compile(r"\b(mp3|m4b|m4a|flac|audiobook|audio ?book|horbuch|hoerbuch|unabridged|ungekurzt|livre audio|audiolivre|kbps)\b", re.I)
 MAX_BYTES = 200 * 1024 * 1024
 MAX_TORRENT_BYTES = 700 * 1024 * 1024  # Einträge im Internet Archive enthalten oft mehrere Formate
 TRIES = 3  # so viele Treffer je Buch nacheinander versuchen, wenn die Prüfung einen verwirft
@@ -70,7 +70,7 @@ def _now() -> str:
 
 
 NOISE = frozenset("epub retail ebook ebooks v1 v2 v3 v4 v5 nzb novel roman litrpg edition ausgabe german deutsch ger english eng "
-                  "light ln series serie reihe saga trilogy trilogie chronicles chroniken".split())
+                  "light ln series serie reihe saga trilogy trilogie chronicles chroniken french francais vf tome".split())
 
 
 def _head(title: str, series: str | None = None) -> set[str]:
@@ -137,12 +137,13 @@ def score(book: dict, hit: dict, siblings: list[str] = ()) -> dict:
     if size and (size < 20_000 or size > (MAX_TORRENT_BYTES if hit.get("source") == "torrent" else MAX_BYTES)):
         add(-100, "Dateigrösse passt nicht zu einem EPUB")
         return out("verworfen", 0)
-    foreign = next((v for k, v in scoring.FOREIGN.items() if k in have and len(k) > 2), None)
+    own_lang = {"fr": "Französisch"}.get(book["lang"])  # die gesuchte Sprache ist keine «andere Sprache»
+    foreign = next((v for k, v in scoring.FOREIGN.items() if v != own_lang and k in have and len(k) > 2), None)
     if foreign:
         add(-100, f"Andere Sprache ({foreign})")
         return out("verworfen", 0)
-    if book["lang"] == "en" and have & {"german", "deutsch", "ger"}:
-        add(-100, "Deutsche Ausgabe, gesucht ist die englische")
+    if book["lang"] != "de" and have & {"german", "deutsch", "ger"}:
+        add(-100, "Deutsche Ausgabe, gesucht ist die englische" if book["lang"] == "en" else "Deutsche Ausgabe, gesucht ist die französische")
         return out("verworfen", 0)
     own = _head(book["title"], book.get("series"))
     if not own or not own <= have:
@@ -191,7 +192,8 @@ def score(book: dict, hit: dict, siblings: list[str] = ()) -> dict:
     if "epub" in have:
         pts += 10
         add(10, "Als EPUB gekennzeichnet")
-    lang_unclear = book["lang"] == "de" and bool(book.get("same_title_other_lang")) and not have & {"german", "deutsch", "ger"}
+    marked = have & {"german", "deutsch", "ger"} if book["lang"] == "de" else scoring.french_marked(rel, have)
+    lang_unclear = book["lang"] != "en" and bool(book.get("same_title_other_lang")) and not marked
     if lang_unclear:
         pts -= 30
         add(-30, "Gleicher Titel wie die englische Ausgabe, Sprache nicht erkennbar")
@@ -237,7 +239,8 @@ def torrent_queries(book: dict) -> list[str]:
     title = re.split(r"[:(]| - ", book["title"])[0].strip()
     if _head(title, book.get("series")) != _head(book["title"], book.get("series")):
         title = re.sub(r"\([^)]*\)", " ", book["title"]).replace(":", " ").strip()
-    title = re.sub(r",?\s*\b(vol(ume)?\.?|book|band|teil)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b.*$", "", title, flags=re.I).strip() or title
+    title = re.sub(r",?\s*\b(vol(ume)?\.?|book|band|teil|tome|livre)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b.*$", "", title,
+                   flags=re.I).strip() or title
     sur = " ".join(_surnames(book.get("author")))
     return list(dict.fromkeys([title, f"{title} {sur}".strip()]))
 
@@ -283,9 +286,9 @@ def upcoming(book: dict) -> bool:
 
 def folder_of(book: dict) -> Path:
     if book["owned"]:
-        return config.LIBRARY_ROOT[book["lang"]] / book["rel_path"]
+        return libraries.root(book) / book["rel_path"]
     # künftiger Buchordner: dorthin legt die Ablage später auch das Hörbuch
-    return config.LIBRARY_ROOT[book["lang"]] / (book.get("pre_path") or Path(*importer.target_rel(book)))
+    return libraries.root(book) / (book.get("pre_path") or Path(*importer.target_rel(book)))
 
 
 def blocker(book: dict) -> str | None:
@@ -295,7 +298,7 @@ def blocker(book: dict) -> str | None:
             return "Das Hörbuch liegt nicht im Bestand"
         if not folder_of(book).is_dir():
             return "Der Ordner des Hörbuchs ist nicht zu finden"
-    elif not config.LIBRARY_ROOT[book["lang"]].is_dir():
+    elif not libraries.root(book).is_dir():
         return "Die Bibliothek ist nicht eingebunden"
     if has_epub(folder_of(book)):
         return "Im Ordner liegt schon ein EPUB"
@@ -446,9 +449,9 @@ def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = Tr
     if seq and not seq_ok and seq not in nums and not whole and any(_head(s, book.get("series")) == own for s in siblings):
         return "Mehrere Bände tragen diesen Titel, und weder Treffer noch EPUB nennen die Bandnummer"
     lang = meta["language"][:2]
-    want = {"en": "en", "de": "de"}[book["lang"]]
-    if not lang and book["lang"] == "de" and book.get("same_title_other_lang"):
-        return "Die deutsche und die englische Ausgabe heissen gleich, und das EPUB nennt keine Sprache"
+    want = book["lang"] if book["lang"] in config.CONTENT_LANGS else "en"
+    if not lang and book["lang"] != "en" and book.get("same_title_other_lang"):
+        return f"Die {'deutsche' if book['lang'] == 'de' else 'französische'} und die englische Ausgabe heissen gleich, und das EPUB nennt keine Sprache"
     if lang and lang not in (want, "un") and lang.isalpha():
         return f"Das EPUB ist in einer anderen Sprache ({meta['language']})"
     names = set(scoring.words(" ".join(meta["authors"])))
@@ -464,7 +467,7 @@ def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = Tr
 
 
 _FILLER = {"book", "books", "volume", "vol", "band", "teil", "novel", "roman", "edition", "unabridged", "ungekürzt", "series", "reihe",
-           "litrpg", "saga", "chronicles", "ebook", "epub"}
+           "litrpg", "saga", "chronicles", "ebook", "epub", "tome", "livre", "intégral", "série", "édition"}
 
 
 def place(book: dict, src: Path) -> str:
@@ -475,7 +478,7 @@ def place(book: dict, src: Path) -> str:
     pre = upcoming(book)
     if pre:
         # Band ist noch nicht erschienen: den künftigen Buchordner anlegen, mit Angaben für Audiobookshelf
-        root = config.LIBRARY_ROOT[book["lang"]]
+        root = libraries.root(book)
         if not root.is_dir():
             raise ValueError("Die Bibliothek ist nicht eingebunden")
         folder.mkdir(parents=True, exist_ok=True)
@@ -505,7 +508,7 @@ def fits_elsewhere(meta: dict, exclude: int) -> dict | None:
     have = set(scoring.words(meta["title"]))
     names = set(scoring.words(" ".join(meta["authors"])))
     lang = meta["language"][:2]
-    if not have or not names or lang not in ("en", "de"):
+    if not have or not names or lang not in config.CONTENT_LANGS:
         return None  # ohne Autor oder Sprache im EPUB bleibt die Zuordnung unsicher
     fit = []
     for r in db.conn().execute("SELECT b.id, b.title, b.author, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id"

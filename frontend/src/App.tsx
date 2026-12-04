@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, CalendarDays, ClipboardCheck, Compass, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
+  ArrowDownToLine, BarChart3, Bell, CalendarDays, ClipboardCheck, Compass, BookDashed, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
   PenLine, Plug, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
-import { api, clearCache, useData } from './api'
+import { api, clearCache, langHeaders, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
 import SeriesDetailPage from './pages/SeriesDetailPage'
@@ -12,6 +12,7 @@ import AuthorsPage from './pages/AuthorsPage'
 import AuthorDetailPage from './pages/AuthorDetailPage'
 import DiscoverPage from './pages/DiscoverPage'
 import CalendarPage from './pages/CalendarPage'
+import MissingPage from './pages/MissingPage'
 import { AdminOverviewPage, AutomationPage, HistoryPage, ToolsPage } from './pages/AdminPage'
 import StatsPage from './pages/StatsPage'
 import ListeningPage from './pages/ListeningPage'
@@ -30,29 +31,30 @@ import { accountSettings } from './player/store'
 import { DownloadsPage } from './player/offline'
 import { NotificationBell } from './Notifications'
 import { SetupWizard, type SetupState } from './SetupWizard'
-import { MeContext, setAudibleSites, useAdmin, useMe, type Me } from './session'
+import { ALL_FEATURES, MeContext, setAudibleSites, useAdmin, useMe, type Feature, type Features, type Me } from './session'
 import { Count, DialogHost, Empty, tabClass } from './ui'
-import { setUiLang, t, uiLang } from './i18n'
+import { setUiLang, t, UI_LANGS, uiLang } from './i18n'
 import { syncPushLang } from './pushLang'
 import { setDateTimeFormat } from './dates'
 import { Logo } from './Logo'
 
 type CountKey = 'review' | 'ratings' | 'notes'
 type Counts = Record<CountKey, number> & { reviewUsers: number }
-interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; also?: string[]; same?: string[] }
-interface Area { key: string; label: string; icon: LucideIcon; items: Item[]; admin?: boolean; app?: boolean }
+interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; also?: string[]; same?: string[]; feature?: Feature }
+interface Area { key: string; label: string; icon: LucideIcon; items: Item[]; admin?: boolean; app?: boolean; feature?: Feature }
 
 /** Bereiche nach Tätigkeit (Vorschlag 1 mit Seitenleiste). Jedes Register hat eine eigene Adresse. */
 const AREAS: Area[] = [
-  { key: 'hoeren', label: t('Hören'), icon: Headphones, items: [
+  { key: 'hoeren', label: t('Hören'), icon: Headphones, feature: 'listen', items: [
     // To Read steht in der Übersicht, Bewerten und Weiterempfehlen erreicht man über die Knöpfe darunter
     { to: '/hoeren', label: t('Übersicht'), icon: Headphones, count: 'ratings', also: ['/stelle/', '/to-read'], same: ['/bewertungen'] },
   ] },
   { key: 'bibliothek', label: t('Bibliothek'), icon: LibraryBig, items: [
     { to: '/', label: t('Serien'), icon: LibraryBig, also: ['/serie/'] },
-    { to: '/autoren', label: t('Autoren'), icon: Users, also: ['/autor/'] },
+    { to: '/fehlend', label: t('Fehlend'), icon: BookDashed },
+    { to: '/autoren', label: t('Autoren'), icon: Users, also: ['/autor/'], feature: 'authors' },
   ] },
-  { key: 'entdecken', label: t('Entdecken'), icon: Compass, items: [
+  { key: 'entdecken', label: t('Entdecken'), icon: Compass, feature: 'discover', items: [
     { to: '/entdecken', label: t('Für dich'), icon: Sparkles },
     { to: '/entdecken/autoren', label: t('Von deinen Autoren'), icon: PenLine },
     { to: '/entdecken/toplisten', label: t('Toplisten'), icon: Trophy },
@@ -61,19 +63,19 @@ const AREAS: Area[] = [
     { to: '/benachrichtigungen', label: t('Meldungen'), icon: Bell, count: 'notes' },
     { to: '/kalender', label: t('Kalender'), icon: CalendarDays },
   ] },
-  { key: 'hoerverlauf', label: t('Hörverlauf'), icon: History, items: [
+  { key: 'hoerverlauf', label: t('Hörverlauf'), icon: History, feature: 'history', items: [
     { to: '/hoerverlauf', label: t('Hörverlauf'), icon: History, also: ['/rueckblick'] },
   ] },
   // Handy/Tablet: über das Profilmenü
-  { key: 'statistik', label: t('Statistik'), icon: BarChart3, items: [
+  { key: 'statistik', label: t('Statistik'), icon: BarChart3, feature: 'stats', items: [
     { to: '/statistik', label: t('Statistik'), icon: BarChart3 },
   ] },
   // Nur in der Android-App: Bücher auf dem Gerät
-  { key: 'downloads', label: t('Downloads'), icon: ArrowDownToLine, app: true, items: [
+  { key: 'downloads', label: t('Downloads'), icon: ArrowDownToLine, app: true, feature: 'listen', items: [
     { to: '/downloads', label: t('Downloads'), icon: ArrowDownToLine },
   ] },
   // Nur über das Profilmenü erreichbar
-  { key: 'bewertungen', label: t('Bewertungen'), icon: Star, items: [
+  { key: 'bewertungen', label: t('Bewertungen'), icon: Star, feature: 'ratings', items: [
     { to: '/bewertungen/meine', label: t('Meine Bewertungen'), icon: Star },
     { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags },
   ] },
@@ -83,7 +85,7 @@ const AREAS: Area[] = [
     { to: '/pruefen', label: t('Prüfen'), icon: ClipboardCheck, count: 'review' },
     { to: '/verwaltung/automatik', label: t('Automatik'), icon: ListChecks, also: ['/aufgaben'] },
     { to: '/verwaltung/werkzeuge', label: t('Werkzeuge'), icon: Hammer },
-    { to: '/verwaltung/benutzer', label: t('Benutzer & Einladungen'), icon: Users },
+    { to: '/verwaltung/benutzer', label: t('Benutzer & Einladungen'), icon: Users, feature: 'users' },
     { to: '/verwaltung/verbindungen', label: t('Verbindungen'), icon: Plug },
     { to: '/verwaltung/verlauf', label: t('Verlauf'), icon: History },
   ] },
@@ -93,9 +95,25 @@ const AREAS: Area[] = [
 const inApp = typeof window.ABWAndroid?.postMessage === 'function'
 
 /** Untere Leiste (Handy/Tablet), «Hören» gross in der Mitte. «Neu» erreicht man über die Glocke, die Verwaltung über den Kopf.
- *  Rechts in der App «Downloads», im Browser «Statistik» (in der App über das Profilmenü). */
+ *  Rechts in der App «Downloads», im Browser «Statistik» (in der App über das Profilmenü). Sind Funktionen abgeschaltet,
+ *  rückt «Neu» (Kalender) nach, damit die Leiste nicht fast leer ist. */
 const BAR = ['bibliothek', 'entdecken', 'hoeren', 'hoerverlauf', inApp ? 'downloads' : 'statistik']
 const MIDDLE = 'hoeren'
+
+/** Bereiche und Register, die bei den eingeschalteten Funktionen und der Rolle übrig bleiben. */
+function visibleAreas(features: Features, admin: boolean): Area[] {
+  const on = (f?: Feature) => !f || features[f]
+  return AREAS.filter(a => (admin || !a.admin) && (inApp || !a.app) && on(a.feature))
+    .map(a => ({ ...a, items: a.items.filter(it => on(it.feature)) }))
+    .filter(a => a.items.length > 0)
+}
+
+function barAreas(areas: Area[]): Area[] {
+  const bar = BAR.map(k => areas.find(a => a.key === k)).filter((a): a is Area => !!a)
+  const neu = areas.find(a => a.key === 'neu')
+  if (bar.length < 4 && neu) bar.splice(1, 0, neu)
+  return bar
+}
 
 const COUNT_LABEL: Record<CountKey, string> = { review: t('offene Entscheidungen und Trefferwahlen'), ratings: t('unbewertete Bücher'), notes: t('ungelesene Meldungen') }
 
@@ -113,22 +131,25 @@ export default function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
   const [setup, setSetup] = useState<SetupState | null>(null)
-  const [me, setMe] = useState<Me>({ id: 1, user: null, role: 'admin', langs: ['en', 'de'] })
-  const check = () => fetch('/api/auth/state').then(async r => {
+  const [me, setMe] = useState<Me>({ id: 1, user: null, role: 'admin', langs: ['en', 'de'], features: ALL_FEATURES })
+  const check = () => fetch('/api/auth/state', { headers: langHeaders() }).then(async r => {
     if (r.status === 403) { setBlocked((await r.json()).detail ?? t('Kein Zugriff.')); return }
     const st = await r.json()
-    if (st.authenticated && st.role !== 'user') fetch('/api/setup').then(r => r.ok ? r.json() : null).then(setSetup).catch(() => setSetup(null))
+    if (st.authenticated && st.role !== 'user') fetch('/api/setup', { headers: langHeaders() }).then(r => r.ok ? r.json() : null).then(setSetup).catch(() => setSetup(null))
     if (st.authenticated) setDateTimeFormat(st.date_format, st.time_format)
     if (st.authenticated) accountSettings(st.player_settings)
     if (st.authenticated) setAudibleSites(st.audible_sites)
-    if (st.authenticated) setMe({ id: st.id ?? 1, user: st.user ?? null, role: st.role === 'user' ? 'user' : 'admin', langs: st.langs?.length ? st.langs : ['en', 'de'] })
+    if (st.authenticated) setMe({ id: st.id ?? 1, user: st.user ?? null, role: st.role === 'user' ? 'user' : 'admin', langs: st.langs?.length ? st.langs : ['en', 'de'], features: { ...ALL_FEATURES, ...st.features } })
     setSignedIn(st.authenticated)
   }).catch(() => setSignedIn(true))
   useEffect(() => {
     check()
     const out = () => setSignedIn(false)
     window.addEventListener('abw-unauthorized', out)
-    return () => window.removeEventListener('abw-unauthorized', out)
+    // Einstellungen › Funktionen: Navigation neu aufbauen (bleibt im Assistenten, solange er nicht fertig ist)
+    const again = () => { check() }
+    window.addEventListener('abw-features', again)
+    return () => { window.removeEventListener('abw-unauthorized', out); window.removeEventListener('abw-features', again) }
   }, [])
   const invite = window.location.pathname.match(/^\/einladung\/([\w-]+)$/)
   if (invite) return <InvitePage code={invite[1]} />
@@ -141,24 +162,27 @@ export default function App() {
 }
 
 /** Prüfen zählt «Entscheiden» und «Treffer wählen» zusammen. */
-function useCounts(admin: boolean): Counts {
+function useCounts(admin: boolean, features: Features): Counts {
   const rc = useData<{ open: number; users?: number }>(admin ? '/review/count' : null, 20000).data
   const review = rc?.open ?? 0
-  const ratings = useData<{ open: number }>('/ratings/count', 30000).data?.open ?? 0
+  const ratings = useData<{ open: number }>(features.listen && features.ratings ? '/ratings/count' : null, 30000).data?.open ?? 0
   const notes = useData<{ unread: number }>('/notifications?limit=1', 30000).data?.unread ?? 0
   return { review, ratings, notes, reviewUsers: rc?.users ?? 0 }
 }
 
 function Shell() {
   const admin = useAdmin()
+  const { features } = useMe()
   const { pathname } = useLocation()
-  const counts = useCounts(admin)
-  const areas = AREAS.filter(a => (admin || !a.admin) && (inApp || !a.app))
+  const counts = useCounts(admin, features)
+  const areas = visibleAreas(features, admin)
   const area = areaOf(areas, pathname)
   useEffect(() => { if (area) lastVisit[area.key] = pathname }, [area, pathname])
   // Wer die App ohne Adresse öffnet, landet bei «Hören»; die Serien stehen weiter unter /
   const navigate = useNavigate()
-  useEffect(() => { if (openedBare && window.location.pathname === '/') navigate('/hoeren', { replace: true }); openedBare = false }, [navigate])
+  useEffect(() => { if (openedBare && features.listen && window.location.pathname === '/') navigate('/hoeren', { replace: true }); openedBare = false }, [navigate, features.listen])
+  // Seite einer abgeschalteten Funktion: zurück zur Serienübersicht
+  const gate = (f: Feature, el: ReactElement) => features[f] ? el : <Navigate to="/" replace />
   useEffect(() => { syncPushLang() }, [])
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
   useEffect(() => {
@@ -200,18 +224,19 @@ function Shell() {
             <Route path="/" element={<SeriesPage />} />
             <Route path="/serie/:id" element={<SeriesDetailPage />} />
             <Route path="/einzelbuecher/:key" element={<SinglesDetailPage />} />
-            <Route path="/autoren" element={<AuthorsPage />} />
-            <Route path="/autor/:key" element={<AuthorDetailPage />} />
-            <Route path="/entdecken" element={<DiscoverPage tab="foryou" />} />
-            <Route path="/entdecken/autoren" element={<DiscoverPage tab="authors" />} />
-            <Route path="/entdecken/toplisten" element={<DiscoverPage tab="top" />} />
-            <Route path="/hoeren" element={<HoerenPage />} />
-            <Route path="/stelle/:token" element={<SharePage />} />
+            <Route path="/autoren" element={gate('authors', <AuthorsPage />)} />
+            <Route path="/autor/:key" element={gate('authors', <AuthorDetailPage />)} />
+            <Route path="/entdecken" element={gate('discover', <DiscoverPage tab="foryou" />)} />
+            <Route path="/entdecken/autoren" element={gate('discover', <DiscoverPage tab="authors" />)} />
+            <Route path="/entdecken/toplisten" element={gate('discover', <DiscoverPage tab="top" />)} />
+            <Route path="/hoeren" element={gate('listen', <HoerenPage />)} />
+            <Route path="/stelle/:token" element={gate('listen', <SharePage />)} />
             <Route path="/to-read" element={<Navigate to="/hoeren" replace />} />
-            <Route path="/to-read/empfehlen" element={<ToReadPage />} />
-            <Route path="/bewertungen" element={<RatingsPage tab="open" />} />
-            <Route path="/bewertungen/meine" element={<RatingsPage tab="mine" />} />
-            <Route path="/bewertungen/tags" element={<RatingsPage tab="tags" />} />
+            <Route path="/to-read/empfehlen" element={gate('listen', <ToReadPage />)} />
+            <Route path="/bewertungen" element={gate('ratings', <RatingsPage tab="open" />)} />
+            <Route path="/bewertungen/meine" element={gate('ratings', <RatingsPage tab="mine" />)} />
+            <Route path="/bewertungen/tags" element={gate('ratings', <RatingsPage tab="tags" />)} />
+            <Route path="/fehlend" element={<MissingPage />} />
             <Route path="/kalender" element={<CalendarPage />} />
             <Route path="/benachrichtigungen" element={<NotificationsPage />} />
             {admin && <Route path="/pruefen" element={<ReviewPage />} />}
@@ -219,20 +244,20 @@ function Shell() {
             {admin && <Route path="/verwaltung" element={<AdminOverviewPage />} />}
             {admin && <Route path="/verwaltung/automatik" element={<AutomationPage />} />}
             {admin && <Route path="/verwaltung/werkzeuge" element={<ToolsPage />} />}
-            {admin && <Route path="/verwaltung/benutzer" element={<AdminUsersPage />} />}
+            {admin && <Route path="/verwaltung/benutzer" element={gate('users', <AdminUsersPage />)} />}
             {admin && <Route path="/verwaltung/verbindungen" element={<AdminConnectionsPage />} />}
             {admin && <Route path="/verwaltung/verlauf" element={<HistoryPage />} />}
-            <Route path="/statistik" element={<StatsPage />} />
-            {inApp && <Route path="/downloads" element={<DownloadsPage />} />}
-            <Route path="/hoerverlauf" element={<ListeningPage />} />
-            <Route path="/rueckblick" element={<WrappedPage />} />
+            <Route path="/statistik" element={gate('stats', <StatsPage />)} />
+            {inApp && <Route path="/downloads" element={gate('listen', <DownloadsPage />)} />}
+            <Route path="/hoerverlauf" element={gate('history', <ListeningPage />)} />
+            <Route path="/rueckblick" element={gate('history', <WrappedPage />)} />
             <Route path="/einstellungen" element={<SettingsPage />} />
             <Route path="/einstellungen/:section" element={<SettingsPage />} />
             <Route path="*" element={<div className="p-8"><Empty title={t('Seite nicht gefunden')} text={t('Diese Adresse gibt es nicht. Über die Navigation kommst du zurück.')} /></div>} />
           </Routes>
         </div>
       </div>
-      <PlayerHost />
+      {features.listen && <PlayerHost />}
       <BottomBar areas={areas} counts={counts} current={area?.key} />
     </div>
   )
@@ -296,7 +321,7 @@ function AreaTabs({ area, counts }: { area: Area; counts: Counts }) {
 
 /** Untere Leiste für Handy und Tablet: fünf Bereiche, «Hören» in der Mitte etwas grösser. */
 function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; current?: string }) {
-  const bar = BAR.map(k => areas.find(a => a.key === k)!).filter(Boolean)
+  const bar = barAreas(areas)
   return (
     <nav aria-label={t('Bereiche')} className="z-30 flex shrink-0 border-t border-line bg-bg/95 backdrop-blur lg:hidden">
       {bar.map(a => {
@@ -337,6 +362,7 @@ function WorkshopLink({ counts, on }: { counts: Counts; on: boolean }) {
 /** Profilmenü oben rechts: Einstellungen, Design und Abmelden. */
 function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string) => void }) {
   const me = useMe()
+  const { stats, ratings } = me.features
   const { pathname } = useLocation()
   const [openAt, setOpenAt] = useState<string | null>(null)
   const open = openAt === pathname
@@ -360,16 +386,18 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
-          <Link role="menuitem" to="/statistik" className={row}><BarChart3 size={17} aria-hidden />{t('Statistik')}</Link>
-          <Link role="menuitem" to="/bewertungen/meine" className={row}><Star size={17} aria-hidden />{t('Meine Bewertungen')}</Link>
-          <Link role="menuitem" to="/bewertungen/tags" className={row}><Tags size={17} aria-hidden />{t('Topliste je Tag')}</Link>
+          {stats && <Link role="menuitem" to="/statistik" className={row}><BarChart3 size={17} aria-hidden />{t('Statistik')}</Link>}
+          {ratings && <Link role="menuitem" to="/bewertungen/meine" className={row}><Star size={17} aria-hidden />{t('Meine Bewertungen')}</Link>}
+          {ratings && <Link role="menuitem" to="/bewertungen/tags" className={row}><Tags size={17} aria-hidden />{t('Topliste je Tag')}</Link>}
           <Link role="menuitem" to="/einstellungen" className={row}><Settings size={17} aria-hidden />{t('Einstellungen')}</Link>
           <button role="menuitem" type="button" className={row} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? <Sun size={17} aria-hidden /> : <Moon size={17} aria-hidden />}{theme === 'dark' ? t('Helles Design') : t('Dunkles Design')}
           </button>
-          <button role="menuitem" type="button" className={row} onClick={() => setUiLang(uiLang() === 'de' ? 'en' : 'de')}>
-            <Languages size={17} aria-hidden />{uiLang() === 'de' ? 'English' : 'Deutsch'}
-          </button>
+          {UI_LANGS.filter(l => l.code !== uiLang()).map(l => (
+            <button key={l.code} role="menuitem" type="button" className={row} onClick={() => setUiLang(l.code)}>
+              <Languages size={17} aria-hidden />{l.name}
+            </button>
+          ))}
           {me.user && <button role="menuitem" type="button" className={row} onClick={logout}><LogOut size={17} aria-hidden />{t('Abmelden')}</button>}
           <p className="px-3 pb-1 pt-2 text-xs text-muted">AudioBook Wizarrd {__APP_VERSION__}</p>
         </div>

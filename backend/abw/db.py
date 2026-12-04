@@ -190,6 +190,10 @@ CREATE TABLE IF NOT EXISTS player_share (
     token TEXT PRIMARY KEY, book_id INTEGER NOT NULL, start REAL NOT NULL, seconds INTEGER NOT NULL,
     user_id INTEGER NOT NULL, created TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS asin_check (  -- ASIN-Abgleich: Ergebnis je Buch; asin = ASIN beim Prüfen (ändert sie sich, neu prüfen)
+    book_id INTEGER PRIMARY KEY, asin TEXT, state TEXT NOT NULL, best TEXT, best_title TEXT, best_min INTEGER, asin_min INTEGER,
+    best_why TEXT, asin_why TEXT, checked_at TEXT NOT NULL, applied_at TEXT, prev_asin TEXT
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );
@@ -255,6 +259,9 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("edition", "base_id", "INTEGER"),  # Sprecher-Fassung: Hauptfassung, aus deren Audiobookshelf-Serie die Bücher kommen
     ("download", "picked_by", "TEXT"),  # von einem KI-Assistenten über MCP gewählt: Name des API-Schlüssels
     ("edition", "vlock", "INTEGER"),  # 1 = Fassung von Hand getrennt, nicht wieder automatisch zuordnen  # ohne Audible-Serie: single = Einzelbücher, absent = nicht bei Audible, NULL = ungeprüft
+    ("book", "library", "TEXT"),  # Bibliothek in Audiobookshelf, in der das Buch liegt; NULL = Hauptbibliothek der Sprache
+    ("edition", "library", "TEXT"),  # Bibliothek der Fassung: neue Bände kommen dorthin; NULL = Hauptbibliothek der Sprache
+    ("user", "abs_libs", "TEXT"),  # Bibliotheken, die das verknüpfte Konto in Audiobookshelf sieht (JSON-Liste); NULL = alle
 ]
 
 
@@ -290,6 +297,7 @@ def init() -> None:
         if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     migrate_users(c)
+    migrate_series_keys(c)
 
 
 def migrate_users(c) -> None:
@@ -308,14 +316,23 @@ def migrate_users(c) -> None:
         c.execute("DELETE FROM user_token WHERE user_id NOT IN (SELECT id FROM user)")
 
 
-DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
+DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
             "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
-            "player_settings": ""}  # Player ohne Passwort (keine Benutzerzeile); sonst in user.player_settings
+            "player_settings": "", "features_hint": "1",
+            **{f"feature_{k}": "1" for k in ("authors", "listen", "discover", "ratings", "history", "stats", "users")}}  # Player ohne Passwort (keine Benutzerzeile); sonst in user.player_settings
+
+
+# Zuschaltbare Funktionen. Bibliothek, Fehlend, Kalender, Meldungen und Verwaltung gehören immer dazu («Essential»).
+FEATURES = ("authors", "listen", "discover", "ratings", "history", "stats", "users")
+
+
+def features() -> dict[str, bool]:
+    return {k: stored(f"feature_{k}") == "1" for k in FEATURES}
 
 
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
 PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
-            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade"}
+            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin"}
 
 
 def stored(key: str) -> str:
@@ -342,9 +359,25 @@ def norm(text: str | None) -> str:
     """Vergleichsschlüssel: Kleinbuchstaben, ohne Akzente, Artikel und Sonderzeichen."""
     t = unicodedata.normalize("NFKD", (text or "").lower().replace("ß", "ss"))
     t = "".join(ch for ch in t if not unicodedata.combining(ch))
-    t = re.sub(r"\((german|deutsche?|english|englische?) (edition|ausgabe)\)", " ", t)
+    t = re.sub(r"\((german|deutsche?|english|englische?|french) (edition|ausgabe)\)|\(edition francaise\)", " ", t)
     t = re.sub(r"\b(the|a|an|der|die|das|series|saga|serie|reihe|trilogy|trilogie)\b", " ", t)
     return re.sub(r"[^a-z0-9]+", "", t)
+
+
+def series_key(name: str | None) -> str:
+    """Schlüssel für Seriennamen: wie norm(), aber Folgen von «?» und «!» zählen mit («Die drei ???» und «Die drei !!!»
+    sind zwei Serien). Ohne Buchstaben und Ziffern der Name in Kleinbuchstaben."""
+    return (norm(name) + "".join(re.findall(r"[?!]{2,}", name or ""))) or (name or "").lower()
+
+
+def migrate_series_keys(c) -> None:
+    """Bis 0.10.40 fielen «?» und «!» aus dem Serienschlüssel: Serien, die sich nur darin unterscheiden, landeten auf
+    einer Karte. Schlüssel neu berechnen; der nächste Abgleich mit Audiobookshelf verteilt die Bücher wieder."""
+    for t in ("series", "edition"):
+        for r in c.execute(f"SELECT id, name, norm FROM {t} WHERE name LIKE '%??%' OR name LIKE '%!!%'").fetchall():
+            old, new = norm(r["name"]) or r["name"].lower(), series_key(r["name"])
+            if new != old and r["norm"].startswith(old) and not r["norm"].startswith(new):
+                c.execute(f"UPDATE OR IGNORE {t} SET norm=? WHERE id=?", (new + r["norm"][len(old):], r["id"]))
 
 
 def parse_seq(sequence: str | None) -> float | None:

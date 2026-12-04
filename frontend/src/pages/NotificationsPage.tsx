@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BellOff, BellRing, CheckCheck, Mic, Search, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { api, useData } from '../api'
-import { Button, Chip, Cover, Empty, ErrorBox, Page } from '../ui'
+import { AuthorLink, Button, Chip, Cover, Empty, ErrorBox, Page } from '../ui'
 import { NoteRow, type Notes } from '../Notifications'
 import { Switch } from '../Automation'
 import { t } from '../i18n'
@@ -110,7 +110,7 @@ function Marked({ onChange }: { onChange: () => void }) {
                 <Link to={`/serie/${s.id}`} className="w-12 shrink-0 overflow-hidden rounded-md"><Cover src={s.cover} alt={s.name} /></Link>
                 <div className="min-w-0 flex-1">
                   <Link to={`/serie/${s.id}`} className="block truncate font-medium hover:underline">{s.name}</Link>
-                  <Link to={`/autor/${s.author_key}`} className="block truncate text-sm text-muted hover:underline">{s.author}</Link>
+                  <AuthorLink to={s.author_key} name={s.author} className="block truncate text-sm text-muted hover:underline" />
                   {isMuted(s) && <span className="block text-xs text-faint">{t('Stumm: bleibt markiert und im Kalender, meldet aber nichts')}</span>}
                 </div>
                 {!off.has(`series:${s.id}`) && (
@@ -132,7 +132,7 @@ function Marked({ onChange }: { onChange: () => void }) {
             {authors.map(a => (
               <li key={a.key} className={`${row} ${off.has(`author:${a.key}`) ? 'opacity-55' : ''}`}>
                 <div className="min-w-0 flex-1">
-                  <Link to={`/autor/${a.key}`} className="block truncate font-medium hover:underline">{a.name}</Link>
+                  <AuthorLink to={a.key} name={a.name} className="block truncate font-medium hover:underline" />
                   <span className="text-sm text-muted">{a.series === 1 ? t('1 Serie in der Bibliothek') : t('{{v0}} Serien in der Bibliothek', { v0: a.series })}</span>
                 </div>
                 {btn('author', a.key, t('diesem Autor'))}
@@ -154,7 +154,7 @@ const KIND_HINT: Record<string, string> = {
   released: t('Der Erscheinungstag eines angekündigten Bandes ist da; ABW sucht ihn jetzt.'),
   available: t('Ein Buch ist in der Bibliothek angekommen.'),
   new_series: t('Ein markierter Autor hat eine neue Serie.'),
-  narrator: t('Ein markierter Sprecher liest ein neues Hörbuch (Audible.com und Audible.de, täglich geprüft).'),
+  narrator: t('Ein markierter Sprecher liest ein neues Hörbuch (Audible.com und Audible.de, mit französischer Bibliothek auch Audible.fr; täglich geprüft).'),
   epub: t('ABW hat ein E-Book neben ein Hörbuch gelegt.'),
   recommend: t('Ein anderer Benutzer empfiehlt dir eine Serie.'),
   rate: t('Nach dem Hören: Erinnerung, das Buch zu bewerten.'),

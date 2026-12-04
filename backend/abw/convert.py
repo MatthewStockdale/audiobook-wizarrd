@@ -11,7 +11,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, db, verify
+from . import config, db, libraries, verify
 
 SOURCES = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wma"}
 COPYABLE = {"aac"}  # schon AAC: ohne Neukodierung übernehmen
@@ -27,7 +27,7 @@ def natural(p: Path):
 
 
 def folder_of(book: dict) -> Path:
-    return config.LIBRARY_ROOT[book["lang"]] / book["rel_path"]
+    return libraries.root(book) / book["rel_path"]
 
 
 def sources(folder: Path) -> list[Path]:
@@ -185,7 +185,7 @@ def run_job(book_id: int) -> dict:
                    res["files"], res["src_bytes"], res["out_bytes"], jid))
         c.execute("UPDATE book SET num_files=1 WHERE id=?", (book_id,))
         try:
-            abs_mod.scan(book["lang"], config.LIBRARY_ROOT[book["lang"]] / book["rel_path"] if book.get("rel_path") else None)
+            abs_mod.scan(book["lang"], libraries.root(book) / book["rel_path"] if book.get("rel_path") else None)
         except Exception:
             pass
         return res

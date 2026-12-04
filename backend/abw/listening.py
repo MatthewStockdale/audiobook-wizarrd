@@ -54,7 +54,7 @@ def sync(progress=lambda msg: None) -> str:
     c = db.conn()
     last = c.execute("SELECT MAX(updated) FROM listen_session").fetchone()[0]
     stop = (datetime.fromisoformat(last) - timedelta(days=2)).timestamp() * 1000 if last else None
-    langs = {v: k for k, v in config.ABS_LIBRARIES.items() if v}
+    langs = {x["id"]: x["lang"] for x in config.LIBS.values()}
     rows, prog = [], {}
     with abs_mod._client() as http:
         page = 0

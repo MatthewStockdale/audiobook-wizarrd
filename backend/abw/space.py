@@ -11,7 +11,10 @@ _warned: dict[str, str] = {}
 
 def places() -> list[tuple[str, Path]]:
     out = [("Usenet-Ziel", config.USENET_COMPLETE_ROOT), ("Torrent-Ziel", config.TORRENT_COMPLETE_ROOT),
-           ("Bibliothek Englisch", config.LIBRARY_EN_ROOT), ("Bibliothek Deutsch", config.LIBRARY_DE_ROOT)]
+           ("Bibliothek Englisch", config.LIBRARY_EN_ROOT), ("Bibliothek Deutsch", config.LIBRARY_DE_ROOT),
+           ("Bibliothek Französisch", config.LIBRARY_FR_ROOT)]
+    name = {"en": "Bibliothek Englisch", "de": "Bibliothek Deutsch", "fr": "Bibliothek Französisch"}
+    out += [(name[x["lang"]], x["root"]) for x in config.LIBS.values() if x["root"]]
     seen, res = set(), []
     for name, p in out:
         if p and Path(p).is_dir():

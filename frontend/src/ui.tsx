@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import {
   AlertTriangle, BookCheck, BookOpen, CalendarClock, CheckCircle2, CircleDashed, CircleHelp, Download, EyeOff, Radar, SearchX, ShieldQuestion,
   type LucideIcon,
 } from 'lucide-react'
 import type { BookState, Edition, Flag } from './api'
 import { t } from './i18n'
+import { useFeature } from './session'
 
 /** Indikatoren: immer Symbol plus Text, nie nur Farbe. */
 export const STATUS: Record<Flag | BookState, { label: string; icon: LucideIcon; color: string; pulse?: boolean }> = {
@@ -261,4 +263,10 @@ export function DialogHost() {
       </div>
     </div>
   )
+}
+
+/** Autorenname, mit Link auf die Autorenseite, solange «Autoren» eingeschaltet ist. */
+export function AuthorLink({ to, name, className }: { to: string; name: string; className?: string }) {
+  const authors = useFeature('authors')
+  return authors ? <Link to={`/autor/${to}`} className={className}>{name}</Link> : <span className={className}>{name}</span>
 }

@@ -5,6 +5,7 @@ weil Audiobookshelf die Serie verschieden nennt («Dune» und «Dune, The Dune S
 ABW ordnet Bücher bei jedem Bestandsabgleich nach dem Seriennamen aus Audiobookshelf zu. Damit die Zusammenführung bleibt,
 merkt sich ABW den Namen der aufgelösten Fassung als Verweis (`edition_alias`); `abs.get_edition` folgt ihm.
 Audiobookshelf selbst wird nicht geändert."""
+import re
 from datetime import datetime, timezone
 
 from . import db
@@ -33,8 +34,8 @@ def plan() -> list[dict]:
         norms = {e["norm"] for e in eds}
 
         def rank(e):
-            named_in_other = any(o is not e and e["norm"] in {db.norm(p) for p in _parts(o["name"])} for o in eds)
-            plain = ", " not in e["name"] and "[" not in e["name"] and "(German Edition)" not in e["name"]
+            named_in_other = any(o is not e and e["norm"] in {db.series_key(p) for p in _parts(o["name"])} for o in eds)
+            plain = ", " not in e["name"] and "[" not in e["name"] and not re.search(r"\((?:German|French) Edition\)|\(édition française\)", e["name"], re.I)
             return (named_in_other, plain, e["owned"], -e["id"])
 
         target = max(eds, key=rank)

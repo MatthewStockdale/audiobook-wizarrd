@@ -2,7 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { locale, t, uiLang } from './i18n'
 import { dateOrder, fmtTime, numDate } from './dates'
 
-export type Lang = 'en' | 'de'
+/** Inhaltssprachen (je eine Bibliothek und ein Audible-Store), in dieser Reihenfolge */
+export type Lang = 'en' | 'de' | 'fr'
+export const ALL_LANGS: Lang[] = ['en', 'de', 'fr']
+/** Name einer Inhaltssprache in der Sprache der Oberfläche («Englisch», «Deutsch», «Französisch») */
+export const langName = (l: string): string => ({ en: t('Englisch'), de: t('Deutsch'), fr: t('Französisch') } as Record<string, string>)[l] ?? l.toUpperCase()
+/** Sprachname mitten im Satz: auf Französisch klein («en anglais»), auf Deutsch und Englisch wie langName */
+export const langWord = (l: string): string => uiLang() === 'fr' ? langName(l).toLowerCase() : langName(l)
+/** Sprachnamen als Aufzählung mit «oder»: «Englisch, Deutsch oder Französisch» */
+export const langList = (ls: readonly string[]): string => {
+  const names = ls.map(langWord)
+  return names.length < 2 ? names.join('') : t('{{v0}} oder {{v1}}', { v0: names.slice(0, -1).join(', '), v1: names[names.length - 1] })
+}
 export type Flag = 'downloading' | 'review' | 'failed' | 'searching' | 'incomplete' | 'upcoming' | 'ended' | 'complete' | 'unknown' | 'single' | 'absent' | 'unmonitored'
 export type BookState = 'owned' | 'upcoming' | 'missing' | 'downloading' | 'searching' | 'review' | 'failed'
 
@@ -49,8 +60,11 @@ export interface Candidate { series_asin: string; series_title: string; book_cou
 export interface CanMark { can: boolean; why: string | null }
 export interface SeriesDetail extends Series { candidates: Partial<Record<Lang, Candidate[]>>; abs_url: string; can_mark?: CanMark }
 
+/** Sprache und Datumsformat für Meldungen des Servers; auch für Anfragen, die nicht über api() laufen. */
+export const langHeaders = (): Record<string, string> => ({ 'X-ABW-Lang': uiLang(), 'X-ABW-Date': dateOrder() })
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', 'X-ABW-Lang': uiLang(), 'X-ABW-Date': dateOrder() }, ...init })
+  const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...langHeaders() }, ...init })
   if (r.status === 401 && !path.startsWith('/auth/')) { clearCache(); window.dispatchEvent(new Event('abw-unauthorized')) }
   if (!r.ok) {
     let detail = ''

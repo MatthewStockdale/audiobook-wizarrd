@@ -8,7 +8,7 @@ Audiobookshelf bettet nacheinander ein; je Lauf gehen deshalb nur wenige Bücher
 from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
-from . import config, db, importer
+from . import config, db, importer, libraries
 
 BATCH = 3  # gleichzeitig offene Aufträge
 WAIT_MIN = 10  # nach dem Anstossen bis zum Neu-Einlesen
@@ -50,7 +50,7 @@ def tags_match(item: dict) -> tuple[bool, str]:
 
 def _send(http, b) -> None:
     if b["rel_path"]:  # Hardlinks lösen, sonst schriebe Audiobookshelf auch in die Datei des Torrents
-        importer.separate(config.LIBRARY_ROOT[b["lang"]] / b["rel_path"])
+        importer.separate(libraries.root(b) / b["rel_path"])
     r = http.post(f"/api/tools/item/{b['abs_item_id']}/embed-metadata", params={"forceEmbedChapters": 1})
     if r.status_code == 400 and "already in queue" in (getattr(r, "text", "") or ""):
         return  # läuft schon

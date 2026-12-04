@@ -7,6 +7,7 @@ import {
 import { api, useData } from '../api'
 import { Cover, ErrorBox } from '../ui'
 import { Stars } from '../Stars'
+import { useFeature } from '../session'
 import { locale, t } from '../i18n'
 import { fmtTime, weekday } from '../dates'
 import { RecommendDialog, type Heard } from '../pages/ToReadPage'
@@ -829,8 +830,9 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
 
 export function RatingPrompt() {
   const { state: st } = usePlayer()
+  const ratings = useFeature('ratings')
   const a = st.ask[0]
-  if (!a) return null
+  if (!a || !ratings) return null
   return (
     <div className="anim-fade fixed inset-0 z-[70] flex flex-col items-center justify-center gap-6 bg-bg/95 p-6 text-center backdrop-blur" role="dialog" aria-modal="true" aria-labelledby="rate-title">
       <Cover src={a.cover} alt={a.title} className="w-48 max-w-[60vw] rounded-2xl shadow-2xl" />

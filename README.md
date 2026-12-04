@@ -13,7 +13,7 @@ Sonarr does for TV shows), checks and files every download, and adds requests, s
 ![Version](https://img.shields.io/badge/version-0.10.28-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
-![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch-555)
+![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/audiobookwizarrd)
 
 [Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Android app](#-android-app) · [Configuration](#%EF%B8%8F-configuration) · [How it works](#-how-it-works) · [FAQ](#-faq) · [Deutsch](#-deutsch)
@@ -124,15 +124,18 @@ Audiobookshelf account, so other clients keep working side by side.
 ### 📚 Library – every series, complete
 - **Every series with all its volumes** from the public Audible catalogue (audible.com and audible.de): covers, release dates, runtimes, narrators
 - **Status at a glance:** complete, incomplete, new book coming, actively searching, downloading, in review
-- **English and German editions on one card**, plus alternative recordings (full cast, dramatized, other narrators) as their own rows
+- **English, German and French editions on one card**, plus alternative recordings (full cast, dramatized, other narrators) as their own rows
 - **Standalone books** grouped per author, **omnibus editions** recognised and not counted as missing volumes
 - **Filters** by language, status, genre, tag and who requested it; **sort** by name, recently added, missing volumes, next release,
   length – tucked behind one floating filter button, only the search stays at the top. The first cards from last time appear instantly
 - **Series page:** every volume with your rating, listened state, EPUB, a manual or automatic search button and per-series automation;
   tap a cover to play that volume in the player
-- **Authors:** all authors with books in German and English, and how many more series Audible has from them; **merge authors**
+- **Authors:** all authors with books in English, German or French, and how many more series Audible has from them; **merge authors**
   Audible lists under several spellings (with suggestions)
 - **Ended series:** mark a series as ended by the author – it shows as such and Audible is only checked monthly; a new volume lifts the mark
+- **Several libraries per language:** add more Audiobookshelf libraries (split by genre, or a small one for family members), each
+  with its own folder. ABW reads all of them, files missing volumes into the library that already holds the series, and users
+  linked to an Audiobookshelf account only see the libraries they can see there
 
 ### 🧭 Discover – find your next series
 - **For you:** suggestions built from what you finished and how you rated it – more volumes heard and more stars count more,
@@ -221,6 +224,8 @@ Audiobookshelf account, so other clients keep working side by side.
 ### 🧰 Built for self-hosters
 - **One Docker image**, SQLite, no external database; slim by default, with an optional `-whisper` variant
 - **Setup wizard** on first start, every connection editable and **testable in the UI**
+- **Essential or complete:** start lean with library, missing books, calendar and downloads, and switch on listening, discover,
+  ratings, listening history, statistics and more users later under *Settings → Features* (data is kept when you turn something off)
 - **Multiple users and roles:** create accounts, or **sign in with your Audiobookshelf account** and import its users. The player
   always plays as the signed-in user's own Audiobookshelf account; the app never sees an Audiobookshelf token
 - **API keys** per user (`X-Api-Key` header) for your own scripts and tools
@@ -231,7 +236,7 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Invitation page** for new members: install the app, sign in, request books – with QR codes, valid for 30 days
 - **Settings** grouped by topic – account, notifications with your push devices, listening & player, app & offline,
   discover, appearance & language, Goodreads & API keys – with a sidebar on the desktop and a list with sub-pages on the phone
-- **English and German** interface (per user, follows your browser), light and dark design, installable as a **PWA** or as the Android app
+- **English, German and French** interface (per user, follows your browser), light and dark design, installable as a **PWA** or as the Android app
 - **Extensions:** add your own sources as plugins without forking ([details](#-extensions))
 - Automation is **off by default** – nothing is downloaded or moved until you switch it on
 
@@ -361,14 +366,16 @@ docker compose up -d --build
 
 Open **`http://<your-server>:8790`** and follow the setup wizard:
 
-1. **Account** – create an admin (or skip: then ABW is only reachable from your home network; headless setup below)
-2. **Audiobookshelf** – address and API key: test and save *(required)*
-3. **Libraries** – pick your English and/or German library from the list (no IDs to look up), plus their folders as ABW
-   sees them (default `/library-root/audiobooks-en` and `-de`, only asked for languages you picked) *(required)*
-4. **Folder structure** – how new books are filed (see below)
-5. **Prowlarr** – test the connection, tick the indexers ABW may use
-6. **SABnzbd / qBittorrent** – download clients and their finished-download folders
-7. **Notifications** and **extras** – all optional
+1. **Scope** – *Essential* (library, missing books, calendar, downloads), *Complete*, or pick features one by one
+2. **Account** – create an admin (or skip: then ABW is only reachable from your home network; headless setup below)
+3. **Audiobookshelf** – address and API key: test and save *(required)*
+4. **Libraries** – pick your English, German and/or French library from the list (no IDs to look up), plus their folders
+   as ABW sees them (default `/library-root/audiobooks-en`, `-de` and `-fr`, only asked for languages you picked)
+   *(required)*. More libraries of the same languages can be added here too, each with its own folder
+5. **Folder structure** – how new books are filed (see below)
+6. **Prowlarr** – test the connection, tick the indexers ABW may use
+7. **SABnzbd / qBittorrent** – download clients and their finished-download folders
+8. **Notifications** and **extras** – all optional
 
 Every step after the libraries can be skipped. After the wizard ABW reads your library and asks Audible about every series.
 The first run takes a few minutes for a large library. **All automation stays off** until you enable it under
@@ -429,7 +436,7 @@ There are two layers:
 | Variable | Mounted at | What it is |
 |---|---|---|
 | `ABW_DATA` | `/data` | Database, keys, caches. **Back this up.** |
-| `MUSIC_ROOT_HOST` | `/library-root` | Folder containing your library folders (`LIBRARY_EN_DIR`, `LIBRARY_DE_DIR`) and the trash |
+| `MUSIC_ROOT_HOST` | `/library-root` | Folder containing your library folders (`LIBRARY_EN_DIR`, `LIBRARY_DE_DIR`, `LIBRARY_FR_DIR`) and the trash |
 | `USENET_COMPLETE_HOST` | `/usenet-complete` | SABnzbd's finished folder for ABW's category |
 | `TORRENT_COMPLETE_HOST` | `/torrent-complete` | qBittorrent's save folder for ABW (`QBIT_SAVE_ROOT` is the same folder as qBittorrent sees it) |
 | `WHISPER_MODELS_HOST` | `/models/whisper` | Optional cache for the speech model |
@@ -439,7 +446,7 @@ There are two layers:
 finished torrents running; ABW then leaves the torrent and its folder to your download client (or a tool like Cleanuparr) and only
 tidies the folder up once the torrent is gone. *Use hard links instead of copies* files a book without taking extra space. Hard
 links only work within one file system **and one mount**: mount a common parent folder (e.g. `/mnt/user/data:/media`) and point
-the library folders and the torrent folder (`LIBRARY_EN_ROOT`, `LIBRARY_DE_ROOT`, `TORRENT_COMPLETE_ROOT`) at folders inside it,
+the library folders and the torrent folder (`LIBRARY_EN_ROOT`, `LIBRARY_DE_ROOT`, `LIBRARY_FR_ROOT`, `TORRENT_COMPLETE_ROOT`) at folders inside it,
 as with Sonarr. With separate mounts ABW copies instead. Both are also available as `ABW_TORRENT_SEED=1` and `ABW_IMPORT_HARDLINK=1`.
 
 ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (prebuilt image, e.g. `99:100` on Unraid) – make sure that user may read the download folders and write to the library. With `PUID`, ABW takes ownership of `/data` on start; other folders are never changed.
@@ -581,8 +588,9 @@ manual import recognises the `[ASIN]` in folder names.
 <details>
 <summary><b>Which languages and Audible regions are supported?</b></summary>
 
-English (audible.com) and German (audible.de) libraries – one Audiobookshelf library per language, each optional.
-The interface is available in English and German. More regions are possible; open an issue if you need one.
+English (audible.com), German (audible.de) and French (audible.fr) libraries – one Audiobookshelf library per language, each optional.
+French editions are paired with their English originals the same way German ones are.
+The interface is available in English, German and French. More regions are possible; open an issue if you need one.
 </details>
 
 <details>
@@ -713,7 +721,7 @@ Titel und Bandnummer in der gesprochenen Ansage, Sprecher) und legt ihn erst dan
   **Handimport** fremder Ordner mit derselben Prüfung, Mindest-Speicherplatz vor jedem Download
 - **Für Selbsthoster:** ein Docker-Image, SQLite, Setup-Wizard, alle Verbindungen in der Oberfläche einstell- und prüfbar,
   Anmeldung auch mit dem Audiobookshelf-Konto, API-Schlüssel je Benutzer, MCP-Server für KI-Assistenten (auf Wunsch auch mit
-  Trefferwahl), Kennzahlen für Prometheus und Home Assistant, Einladungsseite mit QR-Codes, Oberfläche auf Deutsch und Englisch,
+  Trefferwahl), Kennzahlen für Prometheus und Home Assistant, Einladungsseite mit QR-Codes, Oberfläche auf Deutsch, Englisch und Französisch,
   hell und dunkel, als PWA oder Android-App, Erweiterungen für eigene Quellen. Die Automatik ist nach der Einrichtung aus.
 
 **Schnellstart** mit dem fertigen Image:

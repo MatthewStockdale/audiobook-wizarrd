@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, BookOpen, FileAudio, Check, CheckCircle2, ChevronDown, ChevronUp, CircleHelp, ExternalLink, Eye, EyeOff, Headphones, Link2, ListFilter, Loader2, Play, RefreshCw, Search, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
-import { api, fmtDate, fmtRuntime, useData, type Book, type CanMark, type Candidate, type Edition, type Lang, type SeriesDetail } from '../api'
+import { api, fmtDate, fmtRuntime, langName, langWord, useData, type Book, type CanMark, type Candidate, type Edition, type Lang, type SeriesDetail } from '../api'
 import { Badge, Button, Cover, ErrorBox, LangTag, Page, Section, ask, shownFlags, tell } from '../ui'
 import { SearchDialog } from '../SearchDialog'
 import { Switch } from '../Automation'
 import { FollowButton } from '../Follow'
-import { audibleUrl, useAdmin } from '../session'
+import { audibleUrl, useAdmin, useFeature } from '../session'
+import { AuthorLink } from '../ui'
 import { StarText, Stars } from '../Stars'
 import { ToReadButton, ToReadKeys } from '../ToRead'
 import { locale, t } from '../i18n'
@@ -21,7 +22,6 @@ const DL_TEXT: Record<string, string> = {
   imported: t('Abgelegt, wartet auf Audiobookshelf.'),
 }
 
-const LANG_NAME: Record<Lang, string> = { en: t('Englisch'), de: t('Deutsch') }
 
 async function convertBook(b: Book) {
   const p = await api<{ files: number; bytes: number; target: string; problems: string[] }>(`/books/${b.id}/convert`)
@@ -92,7 +92,8 @@ function BookRating({ b, onChange }: { b: Book; onChange: () => void }) {
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const others = b.rating?.others ?? []
-  if (!b.finished && !others.length) return null
+  const ratings = useFeature('ratings')
+  if (!ratings || (!b.finished && !others.length)) return null
   const rate = async (stars: number) => {
     setErr(null)
     try { await api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars }) }); onChange() } catch (e) { setErr((e as Error).message) }
@@ -129,6 +130,7 @@ function BookRating({ b, onChange }: { b: Book; onChange: () => void }) {
 
 /** Ein Band mit Status und Knöpfen; auch auf der Seite «Autor – Einzelbücher» (note = Zeile wie «Hinzugefügt von …»). */
 export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }: { b: Book; absUrl: string; lang: Lang; canMark?: CanMark; onSearch: (id: number) => void; onChange: () => void; note?: string }) {
+  const listen = useFeature('listen')
   const label = b.state === 'upcoming' ? (b.release_date ? t('Erscheint {{v0}}', { v0: fmtDate(b.release_date) }) : t('Angekündigt, Termin offen')) : undefined
   const admin = useAdmin()
   const [autoRun, setAutoRun] = useState(false)
@@ -138,7 +140,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
   const link = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : b.asin ? audibleUrl(lang, b.asin) : null
   return (
     <li className={`flex gap-3 rounded-xl border border-line bg-surface p-3 ${b.state === 'owned' ? '' : 'border-dashed'}`}>
-      {b.state === 'owned' && b.abs_item_id ? (
+      {b.state === 'owned' && b.abs_item_id && listen ? (
         /* Im Bestand: Tipp auf das Cover spielt den Band im eigenen Player (gehörte beginnen von vorn) */
         <button type="button" onClick={() => { play(b.id); openPlayer() }} className="group relative h-24 w-24 shrink-0"
           aria-label={b.finished ? t('{{v0}} nochmals hören', { v0: b.title }) : (b.progress ?? 0) > 0.01 ? t('{{v0}} weiterhören', { v0: b.title }) : t('{{v0}} abspielen', { v0: b.title })}>
@@ -245,7 +247,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
     <section className="mt-8">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <LangTag lang={e.lang} />
-        <h2 className="text-lg font-semibold">{e.variant ? t('{{v0}} · {{v1}}', { v0: LANG_NAME[e.lang], v1: e.variant }) : e.name}</h2>
+        <h2 className="text-lg font-semibold">{e.variant ? t('{{v0}} · {{v1}}', { v0: langName(e.lang), v1: e.variant }) : e.name}</h2>
         {e.variant && <span className="text-sm text-faint" title={t('Serie in Audiobookshelf')}>{e.name}</span>}
         <span className="tabular text-sm text-muted">
           {e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('vorhanden')}{e.upcoming ? t(', {{v0}} angekündigt', { v0: e.upcoming }) : ''}
@@ -288,10 +290,10 @@ function Candidates({ lang, items, sid, onChange }: { lang: Lang; items: Candida
     catch (e) { setErr(t('Die Verknüpfung hat nicht geklappt. {{v0}}', { v0: (e as Error).message })) } finally { setBusy(null) }
   }
   return (
-    <Section title={t('{{v0}}e Fassung', { v0: LANG_NAME[lang] })} hint={t('Noch nicht verknüpft')}>
+    <Section title={t('Fassung auf {{v0}}', { v0: langWord(lang) })} hint={t('Noch nicht verknüpft')}>
       {items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-line px-4 py-6 text-sm text-muted">
-          {t('Bei Audible ist unter diesem Autor keine')}{' '}{LANG_NAME[lang].toLowerCase()}{t('e Serie gefunden worden. Der Autorenkatalog wird täglich neu geprüft.')}
+          {t('Bei Audible ist unter diesem Autor keine Serie auf {{v0}} gefunden worden. Der Autorenkatalog wird täglich neu geprüft.', { v0: langWord(lang) })}
         </p>
       ) : (
         <>
@@ -389,11 +391,11 @@ export default function SeriesDetailPage() {
             <div className="flex flex-wrap gap-1.5">{shownFlags(s.flags).map(f => <Badge key={f} status={f} />)}</div>
             <div>
               <h1 className="text-3xl font-bold sm:text-4xl">{s.name}</h1>
-              <Link to={`/autor/${s.author_key}`} className="mt-1 inline-block text-muted underline-offset-4 hover:text-text hover:underline">{s.author}</Link>
+              <AuthorLink to={s.author_key} name={s.author} className="mt-1 inline-block text-muted underline-offset-4 hover:text-text hover:underline" />
             </div>
             <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
               {s.editions.map(e => (
-                <div key={e.id}><dt className="text-faint">{LANG_NAME[e.lang]}{e.variant ? t(' · {{v0}}', { v0: e.variant }) : ''}</dt><dd className="tabular font-semibold">{e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('Bänden')}</dd></div>
+                <div key={e.id}><dt className="text-faint">{langName(e.lang)}{e.variant ? t(' · {{v0}}', { v0: e.variant }) : ''}</dt><dd className="tabular font-semibold">{e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('Bänden')}</dd></div>
               ))}
               <div><dt className="text-faint">{t('Laufzeit im Bestand')}</dt><dd className="tabular font-semibold">{s.hours} {t('Stunden')}{s.hours_editions && s.hours_editions > 1 ? <span className="font-normal text-muted"> {t('(Mittel aus')}{' '}{s.hours_editions} {t('Fassungen)')}</span> : null}</dd></div>
               <div><dt className="text-faint">{t('Gehört')}</dt><dd className="tabular font-semibold">{s.listened} {t('von')}{' '}{s.owned}</dd></div>

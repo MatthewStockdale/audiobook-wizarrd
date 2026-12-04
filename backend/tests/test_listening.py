@@ -77,7 +77,7 @@ def synced(monkeypatch):
     for t in TABLES:
         c.execute(f"DELETE FROM {t}")
     monkeypatch.setattr(abs_mod, "_client", lambda: FakeAbs())
-    monkeypatch.setattr(listening.config, "ABS_LIBRARIES", {"en": "lib-en", "de": "lib-de"})
+    monkeypatch.setattr(listening.config, "LIBS", {"lib-en": {"id": "lib-en", "lang": "en"}, "lib-de": {"id": "lib-de", "lang": "de"}})
     c.execute("INSERT INTO book(id, lang, title, author, abs_item_id, owned) VALUES(1,'en','Unsouled','Will Wight','it-1',1)")
     FakeAbs.pages = []
     assert listening.sync() == "6 Hörsitzungen gelesen, Fortschritt von 2 Konten"

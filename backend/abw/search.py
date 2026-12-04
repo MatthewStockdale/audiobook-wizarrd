@@ -921,7 +921,7 @@ def auto_overview() -> dict:
             "auto_cleanup": db.stored("auto_cleanup") == "1", "auto_ebook": db.stored("auto_ebook") == "1",
             "auto_ebook_upcoming": db.stored("auto_ebook_upcoming") == "1", "auto_ebook_listening": db.stored("auto_ebook_listening") == "1", "notify_ebook": db.stored("notify_ebook") == "1", "auto_author_series": db.stored("auto_author_series") == "1",
             "auto_integrity": db.stored("auto_integrity") == "1", "integrity": integrity.stats(),
-            "auto_embed": db.stored("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.stored("auto_upgrade") == "1",
+            "auto_embed": db.stored("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.stored("auto_upgrade") == "1", "auto_asin": db.stored("auto_asin") == "1", "asin": __import__("abw.asinmatch", fromlist=["stats"]).stats(),
             "min_free_gb": float(db.stored("min_free_gb") or 0), "space": __import__("abw.space", fromlist=["status"]).status(),
             "paused": db.stored("auto_paused") == "1", "batch": int(db.stored("auto_batch")), "open": total, "due": due, "never": never, "unsure": unsure,
             "import_enabled": config.IMPORT_ENABLED}

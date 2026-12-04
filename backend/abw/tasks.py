@@ -5,7 +5,7 @@ import traceback
 from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
-from . import audible, chapters, cleanup, convert, db, ebook, embed, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, upgrade, wishlist
+from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, upgrade, wishlist
 
 # key -> (Name, Beschreibung, Intervall in Minuten, Funktion)
 TASKS = {
@@ -18,6 +18,7 @@ TASKS = {
     "abs_sessions": ("Audiobookshelf-Sitzungen erneuern", "Erneuert die Sitzungen, mit denen ABW für andere Benutzer «als gehört markieren» nach Audiobookshelf überträgt. Ohne Erneuerung verfallen sie nach 30 Tagen.", 1440, listened.keep_alive),
     "convert": ("MP3 zu M4B umwandeln", "Fasst ein Buch aus vielen Dateien zu einer M4B mit Kapiteln zusammen, prüft sie und legt die Originale in den Papierkorb. Ein Buch pro Lauf, nur bei eingeschaltetem Schalter.", 10, convert.auto),
     "chapters": ("Kapitel ergänzen", "Setzt bei Büchern aus einer Datei ohne Kapitel die Kapitel von Audible, wenn die Laufzeit passt. Nur bei eingeschaltetem Schalter.", 60, chapters.auto),
+    "asin": ("ASIN im Bestand abgleichen", "Ordnet Bücher im Bestand ihrer Audible-Ausgabe zu (Titel, Autor, Sprecher, Band, Laufzeit, Kapitelmarken). Fehlt die ASIN und ist der Treffer sicher, wird sie in Audiobookshelf gesetzt; passt eine vorhandene ASIN schlechter als eine andere Ausgabe, erscheint das unter «Werkzeuge». Höchstens 30 Bücher pro Lauf. Nur bei eingeschaltetem Schalter.", 10, asinmatch.auto),
     "embed": ("Metadaten in Dateien schreiben", "Lässt Audiobookshelf Titel, Autor, Sprecher, Serie, Beschreibung, Cover und Kapitel in die Audiodateien der von ABW abgelegten und gematchten Bücher einbetten, liest sie danach neu ein und vergleicht die Tags. Höchstens drei Bücher gleichzeitig. Nur bei eingeschaltetem Schalter.", 5, embed.auto),
     "libsplit": ("Sammelbände im Bestand aufteilen", "Schneidet Sammelbände aus einer Datei (Publisher's Pack, «Books 1-3») an den Kapitelgrenzen in Einzelbände, wenn Kapiteltitel oder Audible-Laufzeiten die Grenzen sicher zeigen. Die Bände laufen durch Prüfung und Ablage; sind alle abgelegt, geht der Sammelband in den Papierkorb. Höchstens drei pro Lauf.", 60, libsplit.auto),
     "integrity": ("Bestand auf Schäden prüfen", "Liest nachts (01–07 Uhr) jede Hörbuchdatei im Bestand einmal ganz und sucht Lücken aus Null-Bytes, wie sie unfertige Torrents hinterlassen. Beschädigte Bücher werden neu gesucht; die neue Fassung ersetzt sie nach der Ankunftsprüfung. Unveränderte Bücher werden nicht noch einmal gelesen. Nur bei eingeschaltetem Schalter.", 10, integrity.auto),
@@ -39,6 +40,9 @@ TASKS = {
     "upgrade": ("Qualitäts-Upgrade", "Sucht für bis zu drei Bücher im Bestand mit schwacher Datenrate eine bessere Fassung und lädt nur sichere Treffer mit deutlich mehr Daten je Minute. Nach der Ankunft ersetzt nur eine eindeutig bessere Fassung den Bestand. Nur bei eingeschaltetem Schalter.", 60, upgrade.run),
     "authors": ("Autorenkatalog prüfen", "Sucht weitere Serien deiner Autoren auf Audible.com und Audible.de und verknüpft Sprachfassungen.", 1440, audible.sync_authors),
 }
+# Aufgaben, die nur für eine zuschaltbare Funktion arbeiten; ist sie aus, laufen sie nicht
+FEATURE = {"goodreads": "discover", "sessions": "history", "abs_tags": "users", "abs_sessions": "users"}
+
 PLANNED: list[tuple[str, str, str, str]] = []
 
 _state = {k: {"running": False, "progress": "", "queued": False} for k in TASKS}
@@ -83,7 +87,13 @@ def status(key: str) -> dict:
     return {"running": _state[key]["running"], "queued": _state[key]["queued"], "next": nxt}
 
 
+def active(key: str) -> bool:
+    return key not in FEATURE or db.features()[FEATURE[key]]
+
+
 def _due(key: str) -> bool:
+    if not active(key):
+        return False
     if _state[key]["queued"]:
         return True
     last = _last(key)
@@ -121,6 +131,8 @@ def overview() -> dict:
     c = db.conn()
     out = []
     for key, (name, desc, interval, _) in TASKS.items():
+        if not active(key):
+            continue
         last = _last(key)
         out.append({"key": key, "name": name, "description": desc, "interval_min": interval, "kind": "cyclic",
                     **_state[key], "last": dict(last) if last else None, "next": status(key)["next"]})

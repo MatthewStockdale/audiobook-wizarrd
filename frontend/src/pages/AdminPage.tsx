@@ -6,6 +6,8 @@ import { Button, ErrorBox, Page, Section } from '../ui'
 import { CleanupPanel } from '../Cleanup'
 import { ConvertPanel } from '../Convert'
 import { UpgradePanel } from '../Upgrade'
+import { AsinPanel } from '../Asin'
+import { FeatureHint } from '../Features'
 import { locale, t } from '../i18n'
 
 interface Run { id: number; key: string; name: string; started: string; finished: string | null; status: string; message: string | null }
@@ -15,12 +17,12 @@ interface Damaged { book_id: number; title: string; series: string | null; serie
 interface Auto {
   paused: boolean; min_free_gb: number; space: { name: string; free_gb: number; total_gb: number }[]
   auto_search: boolean; auto_import: boolean; auto_cleanup: boolean; auto_convert: boolean; auto_chapters: boolean; auto_embed: boolean
-  auto_integrity: boolean; auto_upgrade: boolean; auto_ebook: boolean; auto_ebook_upcoming: boolean; auto_ebook_listening: boolean
+  auto_integrity: boolean; auto_upgrade: boolean; auto_asin: boolean; asin: { checked: number; total: number; set: number; report: number }; auto_ebook: boolean; auto_ebook_upcoming: boolean; auto_ebook_listening: boolean
   notify_ebook: boolean; auto_author_series: boolean; notify: boolean; notify_configured: boolean; import_enabled: boolean
   embed: { ok: number; failed: number; busy: number; open: number }; integrity: { total: number; checked: number; damaged: Damaged[] }
   batch: number; open: number; due: number; never: number; unsure: unknown[]
 }
-type SwitchKey = 'auto_search' | 'auto_import' | 'auto_cleanup' | 'auto_convert' | 'auto_chapters' | 'auto_embed' | 'auto_integrity' | 'auto_upgrade'
+type SwitchKey = 'auto_search' | 'auto_import' | 'auto_cleanup' | 'auto_convert' | 'auto_chapters' | 'auto_embed' | 'auto_integrity' | 'auto_upgrade' | 'auto_asin'
   | 'auto_ebook' | 'auto_ebook_upcoming' | 'auto_ebook_listening' | 'notify_ebook' | 'auto_author_series' | 'notify'
 interface TileDef { task: string; title: string; hint: string; sw?: SwitchKey; subs?: { key: SwitchKey; label: string; needsImport?: boolean }[]; info?: (a: Auto) => string; test?: string }
 interface Group { n: number; title: string; hint: string; tiles: TileDef[] }
@@ -40,6 +42,8 @@ const GROUPS: Group[] = [
   { n: 3, title: t('Bestand pflegen'), hint: t('Dateien im Bestand verbessern'), tiles: [
     { task: 'convert', title: t('MP3 zu M4B umwandeln'), sw: 'auto_convert', hint: t('Wandelt jede Stunde ein Buch aus vielen Dateien in eine M4B mit Kapiteln um, kleinste zuerst. Die Originale gehen in den Papierkorb.') },
     { task: 'chapters', title: t('Kapitel ergänzen'), sw: 'auto_chapters', hint: t('Setzt bei Büchern aus einer Datei ohne Kapitel die Kapitel von Audible in Audiobookshelf, wenn die Laufzeit passt. Die Datei bleibt unverändert.') },
+    { task: 'asin', title: t('ASIN im Bestand abgleichen'), sw: 'auto_asin', hint: t('Ordnet Bücher ihrer Audible-Ausgabe zu, über Titel, Sprecher, Laufzeit und Kapitelmarken. Fehlende ASINs setzt die Aufgabe nur bei sicherem Treffer; passt eine vorhandene ASIN schlechter als eine andere Ausgabe, steht das unter «Werkzeuge».'),
+      info: a => t('Geprüft: {{v0}} von {{v1}} Büchern', { v0: a.asin.checked.toLocaleString(locale()), v1: a.asin.total.toLocaleString(locale()) }) + (a.asin.set ? ' · ' + t('{{v0}} gesetzt', { v0: a.asin.set }) : '') + (a.asin.report ? ' · ' + t('{{v0}} zu prüfen', { v0: a.asin.report }) : '') },
     { task: 'embed', title: t('Metadaten in die Dateien schreiben'), sw: 'auto_embed', hint: t('Lässt Audiobookshelf Titel, Sprecher, Serie, Cover und Kapitel in die Dateien der von ABW abgelegten Bücher schreiben und prüft danach die Tags. Verändert die Dateien.'),
       info: a => t('Eingebettet: {{v0}}, offen: {{v1}}, fehlgeschlagen: {{v2}}', { v0: a.embed.ok, v1: a.embed.open + a.embed.busy, v2: a.embed.failed }) },
     { task: 'integrity', title: t('Bestand auf Schäden prüfen'), sw: 'auto_integrity', hint: t('Liest nachts (01–07 Uhr) jede Datei einmal ganz und sucht Lücken aus Null-Bytes. Beschädigte Bücher werden neu gesucht und nach bestandener Prüfung ersetzt.'),
@@ -55,7 +59,7 @@ const GROUPS: Group[] = [
       ] },
   ] },
   { n: 5, title: t('Bibliothek erweitern'), hint: t('neue Serien und Wünsche aufnehmen'), tiles: [
-    { task: 'author_series', title: t('Serien gehörter Autoren aufnehmen'), sw: 'auto_author_series', hint: t('Hat irgendein Benutzer ein Buch fertig gehört, kommen alle Serien dieses Autors auf Deutsch und Englisch in die Bibliothek und werden gesucht. Ohne gekürzte Fassungen; entfernte Serien bleiben weg.') },
+    { task: 'author_series', title: t('Serien gehörter Autoren aufnehmen'), sw: 'auto_author_series', hint: t('Hat irgendein Benutzer ein Buch fertig gehört, kommen alle Serien dieses Autors in allen Sprachen mit Bibliothek (Englisch, Deutsch, Französisch) in die Bibliothek und werden gesucht. Ohne gekürzte Fassungen; entfernte Serien bleiben weg.') },
     { task: 'wishlist', title: t('Wunschliste abgleichen'), hint: t('Liest die verknüpften Goodreads-Regale, sucht die Bücher bei Audible und nimmt Treffer als fehlend auf; die Suche läuft dann mit Vorrang.') },
   ] },
   { n: 6, title: t('Meldungen'), hint: t('Glocke, Push, ntfy und Webhook'), tiles: [
@@ -63,7 +67,7 @@ const GROUPS: Group[] = [
   ] },
 ]
 const TILE_TASKS = new Set(GROUPS.flatMap(g => g.tiles.map(x => x.task)))
-const PAUSABLE = new Set<SwitchKey>(['auto_search', 'auto_import', 'auto_cleanup', 'auto_convert', 'auto_chapters', 'auto_embed', 'auto_integrity', 'auto_upgrade', 'auto_ebook', 'auto_ebook_upcoming', 'auto_ebook_listening', 'auto_author_series'])
+const PAUSABLE = new Set<SwitchKey>(['auto_search', 'auto_import', 'auto_cleanup', 'auto_convert', 'auto_chapters', 'auto_embed', 'auto_integrity', 'auto_upgrade', 'auto_asin', 'auto_ebook', 'auto_ebook_upcoming', 'auto_ebook_listening', 'auto_author_series'])
 
 const every = (min: number) => min === 1 ? t('jede Minute') : min < 60 ? t('alle {{v0}} Minuten', { v0: min }) : min === 60 ? t('stündlich') : min < 1440 ? t('alle {{v0}} Stunden', { v0: min / 60 }) : t('täglich')
 
@@ -313,6 +317,7 @@ export function AdminOverviewPage() {
   return (
     <Page title={t('Übersicht')} subtitle={t('Was ABW gerade tut und was dich braucht.')} actions={<PauseButton paused={a.paused} onChange={v => set({ paused: v })} />}>
       {a.paused && <PausedNote />}
+      <FeatureHint />
       <Section title={t('Braucht dich')}>
         {attention.length ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{attention}</div>
           : <p className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-4 text-sm"><CheckCircle2 size={18} aria-hidden style={{ color: 'var(--ok)' }} />{t('Alles in Ordnung. Nichts wartet auf dich.')}</p>}
@@ -383,10 +388,11 @@ export function AdminOverviewPage() {
   )
 }
 
-/** Verwaltung › Werkzeuge: Upgrade-Liste, Umwandlung und Kapitel, Aufräumen. */
+/** Verwaltung › Werkzeuge: ASIN-Abgleich, Upgrade-Liste, Umwandlung und Kapitel, Aufräumen. */
 export function ToolsPage() {
   return (
     <Page title={t('Werkzeuge')} subtitle={t('Listen und Handgriffe zu den Aufgaben der Automatik')}>
+      <Section title={t('ASIN-Abgleich')} hint={t('Ausgaben, die besser passen als die eingetragene')}><AsinPanel /></Section>
       <Section title={t('Qualitäts-Upgrade')}><UpgradePanel /></Section>
       <Section title={t('Umwandlung und Kapitel')}><ConvertPanel /></Section>
       <Section title={t('Aufräumen')} hint={t('Download-Reste von Usenet und AudioBookBay')}><CleanupPanel /></Section>

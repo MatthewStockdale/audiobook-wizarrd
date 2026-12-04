@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, db, verify
+from . import config, db, libraries, verify
 
 BLOCK = 16 * 1024
 ZERO = bytes(BLOCK)
@@ -115,7 +115,7 @@ def check_folder(folder: Path) -> dict:
 
 
 def folder_of(book) -> Path:
-    return config.LIBRARY_ROOT[book["lang"]] / book["rel_path"]
+    return libraries.root(book) / book["rel_path"]
 
 
 def check_book(book_id: int) -> dict:

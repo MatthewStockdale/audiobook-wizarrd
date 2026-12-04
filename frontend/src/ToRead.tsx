@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react'
 import { BookmarkCheck, BookmarkPlus, Loader2 } from 'lucide-react'
+import { useFeature } from './session'
 import { api } from './api'
 import { t } from './i18n'
 
@@ -14,6 +15,8 @@ export function ToReadButton({ kind, id, title }: { kind: 'edition' | 'book'; id
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const on = over ?? keys.has(key)
+  const listen = useFeature('listen')
+  if (!listen) return null  // To Read gehört zu «Hören»
   const toggle = async (ev: React.MouseEvent) => {
     ev.preventDefault(); ev.stopPropagation()
     setBusy(true); setErr(null)
@@ -51,6 +54,8 @@ export function DiscoverToReadButton({ item }: { item: DiscoverItem }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const on = over ?? asins.has(item.asin)
+  const listen = useFeature('listen')
+  if (!listen) return null
   const add = async (ev: React.MouseEvent) => {
     ev.preventDefault(); ev.stopPropagation()
     if (on) return

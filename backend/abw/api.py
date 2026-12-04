@@ -12,11 +12,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, folders, foryou, i18n, icsfeed, importer, integrity, invites, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, player, plugins, push, ratings, readalong, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, player, plugins, push, ratings, readalong, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -96,9 +97,18 @@ def series_weights(c) -> dict[int, int]:
                                           " WHERE b.owned=1 AND b.runtime_min>0 GROUP BY e.series_id")}
 
 
+def hidden_for(user_id: int | None) -> tuple[set[int], set[int]]:
+    """Fassungen und Bücher aus Bibliotheken, die der Benutzer in Audiobookshelf nicht sieht."""
+    u = db.conn().execute("SELECT id, role FROM user WHERE id=?", (user_id,)).fetchone() if user_id else None
+    ok = libraries.allowed(dict(u) if u else None)
+    return libraries.hidden_editions(ok), libraries.hidden_books(ok)
+
+
 def load(user_id: int | None = None) -> dict:
-    """Alle Serien mit Fassungen, Büchern und berechnetem Status. Mit Benutzer: samt seinem Hörfortschritt."""
+    """Alle Serien mit Fassungen, Büchern und berechnetem Status. Mit Benutzer: samt seinem Hörfortschritt, ohne
+    Bibliotheken, die er in Audiobookshelf nicht sieht."""
     c = db.conn()
+    hide_e, hide_b = hidden_for(user_id)
     prog = progress_of(user_id)
     today = date.today().isoformat()
     dl = own_downloads()
@@ -113,9 +123,12 @@ def load(user_id: int | None = None) -> dict:
             stars_mine[r["book_id"]].append(r["stars"])
     books = defaultdict(list)
     for b in c.execute("SELECT * FROM book WHERE edition_id IS NOT NULL ORDER BY seq IS NULL, seq, title"):
-        books[b["edition_id"]].append(b)
+        if b["id"] not in hide_b:
+            books[b["edition_id"]].append(b)
     editions = defaultdict(list)
     for e in c.execute("SELECT * FROM edition ORDER BY lang DESC, variant IS NOT NULL, base_id IS NULL, variant, id"):  # en vor de, Hauptfassung, aufgeteilte, zugeordnete Fassungen
+        if e["id"] in hide_e and not books.get(e["id"]):
+            continue
         bl = books.get(e["id"], [])
         # Dasselbe Hörbuch liegt schon im Bestand (andere Serie oder doppelter Audible-Eintrag): gilt als vorhanden
         states = ["owned" if not b["owned"] and b["id"] in have_twin else book_state(b, today, dl) for b in bl]
@@ -245,7 +258,10 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
     eb = ebook.states() if with_books else {}
     rows: dict[str, list] = defaultdict(list)
     names: dict[str, str] = {}
+    hide_b = hidden_for(user_id)[1]
     for b in c.execute("SELECT * FROM book WHERE edition_id IS NULL AND (owned=1 OR wanted IS NOT NULL) ORDER BY title"):
+        if b["id"] in hide_b:
+            continue
         author = abs_mod.primary_author(b["author"] or "") or "Unbekannt"
         key = db.norm(author) or "unbekannt"
         st = book_state(b, today, dl)
@@ -261,7 +277,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
         if states["missing"]:
             flags.add("incomplete")
         langs = []
-        for lang in ("en", "de"):
+        for lang in config.CONTENT_LANGS:
             mine = [(b, st) for b, st in items if b["lang"] == lang]
             if mine:
                 langs.append({"lang": lang, "owned": sum(1 for b, _ in mine if b["owned"]), "total": len(mine),
@@ -347,7 +363,7 @@ class Link(BaseModel):
 
 @app.post("/api/series/{sid}/link")
 def link(sid: int, body: Link):
-    if body.lang not in ("en", "de"):
+    if body.lang not in config.CONTENT_LANGS:
         raise HTTPException(400, "Unbekannte Sprache")
     try:
         audible.link(sid, body.lang, body.series_asin, body.title, "manual")
@@ -377,13 +393,14 @@ def unlink(sid: int, edition_id: int):
 
 
 class Pair(BaseModel):
-    de: int
-    en: int
+    de: int  # übersetzte Fassung (Deutsch oder Französisch); der Name bleibt für bestehende Clients
+    en: int  # englisches Original
 
 
 @app.get("/api/pairs")
 def pairs():
-    """Vorschläge: deutsche und englische Fassung auf getrennten Karten, die wahrscheinlich zusammengehören."""
+    """Vorschläge: übersetzte (deutsche oder französische) und englische Fassung auf getrennten Karten, die wahrscheinlich
+    zusammengehören."""
     return audible.pair_suggestions()
 
 
@@ -441,7 +458,7 @@ def external(request: Request) -> bool:
 
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Prüfen, Aufgaben, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
-USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch)?|/sync)?|singles(/[^/]+)?|library/tags|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
+USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
                        r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
 USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
                         r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
@@ -461,16 +478,35 @@ TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|
                        r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*)$")
 
 
+# Bücher und Serien aus Bibliotheken, die ein Benutzer in Audiobookshelf nicht sieht, gibt es für ihn auch in ABW nicht.
+# Läuft innerhalb von guard (dort wird der Benutzer bestimmt).
+BOOK_PATH = re.compile(r"^/api/(?:player/book|books|ratings/book|toread/book)/(\d+)(?:/|$)")
+SERIES_PATH = re.compile(r"^/api/series/(\d+)(?:/|$)")
+EDITION_PATH = re.compile(r"^/api/(?:ratings/edition|toread/edition|toread/suggest)/(\d+)(?:/|$)")
+ACCESS = ((BOOK_PATH, libraries.book_visible), (SERIES_PATH, libraries.series_visible), (EDITION_PATH, libraries.edition_visible))
+
+
+@app.middleware("http")
+async def library_access(request: Request, call_next):
+    user = getattr(request.state, "user", None)
+    hit = next(((m, check) for pat, check in ACCESS if (m := pat.match(request.scope["path"]))), None)
+    if user and user.get("role") != "admin" and hit:
+        ok = await run_in_threadpool(libraries.allowed, user)
+        if not await run_in_threadpool(hit[1], ok, int(hit[0].group(1))):
+            return JSONResponse({"detail": i18n.tr("Nicht gefunden")}, status_code=404)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def translate_messages(request: Request, call_next):
     response = await call_next(request)
-    if not i18n.needed(i18n.pick(request.headers.get("x-abw-lang")), i18n.pick_order(request.headers.get("x-abw-date"))) \
+    if not i18n.needed(i18n.pick_request(request.headers), i18n.pick_order(request.headers.get("x-abw-date"))) \
             or not TRANSLATE.match(request.scope["path"]) \
             or not response.headers.get("content-type", "").startswith("application/json"):
         return response
     body = b"".join([chunk async for chunk in response.body_iterator])
     try:
-        data = i18n.tr_tree(json.loads(body), i18n.pick(request.headers.get("x-abw-lang")), i18n.pick_order(request.headers.get("x-abw-date")))
+        data = i18n.tr_tree(json.loads(body), i18n.pick_request(request.headers), i18n.pick_order(request.headers.get("x-abw-date")))
     except ValueError:
         return Response(body, status_code=response.status_code, media_type="application/json")
     headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
@@ -483,7 +519,7 @@ async def guard(request: Request, call_next):
         return JSONResponse({"detail": i18n.tr("Ungültige Serveradresse in der Anfrage.")}, status_code=400)
     path = request.scope["path"]  # der Pfad, den das Routing nimmt; request.url.path baut den Host mit ein
     request.state.user = dict(auth.OPEN_USER)
-    i18n.lang.set(i18n.pick(request.headers.get("x-abw-lang")))
+    i18n.lang.set(i18n.pick_request(request.headers))
     i18n.order.set(i18n.pick_order(request.headers.get("x-abw-date")))
     if path.startswith("/api/invite/"):
         return await call_next(request)  # Einladung: ohne Anmeldung lesbar, zeigt nur Adressen und Namen
@@ -543,7 +579,7 @@ def auth_state(request: Request):
     u = me(request)
     return {"enabled": on, "authenticated": bool(u), "user": u["name"] if u else None, "role": u["role"] if u else None,
             "id": u["id"] if u else None, "langs": config.LANGS,
-            **({**_display(u["id"]), "player_settings": _player_settings(u["id"]), "audible_sites": config.AUDIBLE_SITE} if u else {})}
+            **({**_display(u["id"]), "features": db.features(), "player_settings": _player_settings(u["id"]), "audible_sites": config.AUDIBLE_SITE} if u else {})}
 
 
 def _player_settings(user_id: int) -> dict | None:
@@ -908,7 +944,7 @@ def follow_overview(request: Request):
     """Was der Benutzer markiert hat, mit Namen und Cover, für die Übersicht unter Benachrichtigungen."""
     c = db.conn()
     f = notifications.follows(me(request)["id"])
-    data = load()
+    data = load(me(request)["id"])
     mutes = set(notifications.muted(me(request)["id"]))
     series = [{"id": s["id"], "name": s["name"], "author": s["author"], "author_key": s["author_key"], "cover": s["cover"], "muted": s["id"] in mutes}
               for s in (data.get(sid) for sid in f["series"]) if s]
@@ -1100,6 +1136,28 @@ def setup_done():
     return setup_state()
 
 
+class Features(BaseModel):
+    features: dict[str, bool] = {}
+    hint: bool | None = None
+
+
+@app.get("/api/features")
+def features_get():
+    return {"features": db.features(), "hint": db.stored("features_hint") == "1"}
+
+
+@app.post("/api/features")
+def features_set(body: Features):
+    """Funktionen zu- und abschalten. Daten bleiben erhalten; abgeschaltet verschwinden Seiten und zugehörige Aufgaben."""
+    for k, on in body.features.items():
+        if k not in db.FEATURES:
+            raise HTTPException(400, f"Unbekannte Funktion: {k}")
+        db.set_setting(f"feature_{k}", "1" if on else "0")
+    if body.hint is not None:
+        db.set_setting("features_hint", "1" if body.hint else "0")
+    return features_get()
+
+
 @app.get("/api/config")
 def config_get():
     return _config_view()
@@ -1129,12 +1187,14 @@ def config_put(body: ConfigSave):
                 raise HTTPException(400, f"{name}: Pfad muss mit / beginnen")
             if f.kind == "keys" and value and not re.fullmatch(r"[\w-]+(\s*,\s*[\w-]+)*", value):
                 raise HTTPException(400, f"{name}: nur Kennungen mit Komma getrennt")
+            if f.kind == "libs" and value and not config.libs_ok(value):
+                raise HTTPException(400, f"{name}: jede Bibliothek braucht eine ID, die Sprache en, de oder fr und einen Ordner, der mit / beginnt")
             if f.kind == "region" and value and value.lower() not in config.REGIONS:
                 raise HTTPException(400, f"{name}: unbekannter Audible-Store")
             if f.kind == "scheme" and (err := folders.problem(value, single=name == "FOLDER_SINGLE")):
                 raise HTTPException(400, i18n.tr(err))
         vals[name] = value
-    before = {lang: getattr(config, f"AUDIBLE_REGION_{lang.upper()}") for lang in ("en", "de")}
+    before = {lang: getattr(config, f"AUDIBLE_REGION_{lang.upper()}") for lang in config.CONTENT_LANGS}
     config.save(db.conn(), vals)
     changed = [lang for lang in before if getattr(config, f"AUDIBLE_REGION_{lang.upper()}") != before[lang]]
     for lang in changed:
@@ -1177,7 +1237,7 @@ def config_test(body: ConfigTest):
         name = body.service[5:]
         if config.FIELDS.get(name, None) is None or config.FIELDS[name].kind != "path":
             raise HTTPException(400, "Unbekannter Ordner")
-        r = setup.folder(v(name), write=name in ("LIBRARY_EN_ROOT", "LIBRARY_DE_ROOT", "LIBRARY_TRASH"))
+        r = setup.folder(v(name), write=name in (*config.LIBRARY_ROOT_FIELDS, "LIBRARY_TRASH"))
         return {**r, "text": i18n.tr(r["text"])}
     if body.service not in tests:
         raise HTTPException(400, "Unbekannter Dienst")
@@ -1458,6 +1518,7 @@ class Automation(BaseModel):
     auto_integrity: bool | None = None
     auto_embed: bool | None = None
     auto_upgrade: bool | None = None
+    auto_asin: bool | None = None
     paused: bool | None = None
     min_free_gb: float | None = None
 
@@ -1470,7 +1531,7 @@ def automation_set(body: Automation):
             tasks.request("auto")
     if body.auto_import is not None:
         db.set_setting("auto_import", "1" if body.auto_import else "0")
-    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade"):
+    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin"):
         if getattr(body, key) is not None:
             db.set_setting(key, "1" if getattr(body, key) else "0")
     if body.auto_author_series:
@@ -1485,6 +1546,8 @@ def automation_set(body: Automation):
         db.set_setting("min_free_gb", f"{body.min_free_gb:g}")
     if body.auto_upgrade:
         tasks.request("upgrade")
+    if body.auto_asin:
+        tasks.request("asin")
     return search.auto_overview()
 
 
@@ -1523,6 +1586,26 @@ class ManualHide(BaseModel):
 def manual_hide(body: ManualHide):
     manual.hide(body.path)
     return {"ok": True}
+
+
+@app.get("/api/asin")
+def asin_overview():
+    return asinmatch.overview()
+
+
+@app.post("/api/asin/{book_id}/{action}")
+def asin_action(book_id: int, action: str):
+    if action not in ("apply", "dismiss", "undo"):
+        raise HTTPException(404, "Unbekannte Aktion")
+    try:
+        if action == "dismiss":
+            asinmatch.dismiss(book_id)
+            return {"text": "Vorhandene ASIN bleibt"}
+        return {"text": asinmatch.apply(book_id) if action == "apply" else asinmatch.undo(book_id)}
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.get("/api/upgrade")
@@ -1686,24 +1769,33 @@ def cleanup_purge():
 # ---------- Autoren ----------
 
 @app.get("/api/authors")
-def authors():
+def authors_view(request: Request):
+    return authors(me(request)["id"])
+
+
+def authors(user_id: int | None = None) -> list[dict]:
     c = db.conn()
-    data = load()
+    data = load(user_id)
+    hide_b = hidden_for(user_id)[1]
     out: dict[str, dict] = {}
     weight = series_weights(c)
-    for b in c.execute("SELECT b.author, b.lang, b.edition_id, b.runtime_min, e.series_id FROM book b LEFT JOIN edition e ON e.id=b.edition_id"
+    for b in c.execute("SELECT b.id, b.author, b.lang, b.edition_id, b.runtime_min, e.series_id FROM book b LEFT JOIN edition e ON e.id=b.edition_id"
                        " WHERE b.owned=1 AND b.author IS NOT NULL"):
+        if b["id"] in hide_b:
+            continue
         name = abs_mod.primary_author(b["author"])
-        a = out.setdefault(db.norm(name), {"key": db.norm(name), "name": name, "en": 0, "de": 0, "minutes": 0, "series": []})
+        a = out.setdefault(db.norm(name), {"key": db.norm(name), "name": name, "en": 0, "de": 0, "fr": 0, "minutes": 0, "series": []})
         a[b["lang"]] += 1
         a["minutes"] += (b["runtime_min"] or 0) / weight.get(b["series_id"], 1)
     # Autoren hinzugefügter Bücher und Serien ohne Bestand gehören auch dazu (Fehler 20.11.: Biges Jonasson fehlte)
-    for r in c.execute("SELECT author FROM book WHERE wanted IS NOT NULL AND owned=0 AND author IS NOT NULL"):
+    for r in c.execute("SELECT id, author FROM book WHERE wanted IS NOT NULL AND owned=0 AND author IS NOT NULL"):
+        if r["id"] in hide_b:
+            continue
         name = abs_mod.primary_author(r["author"])
-        out.setdefault(db.norm(name), {"key": db.norm(name), "name": name, "en": 0, "de": 0, "minutes": 0, "series": []})
+        out.setdefault(db.norm(name), {"key": db.norm(name), "name": name, "en": 0, "de": 0, "fr": 0, "minutes": 0, "series": []})
     for s in data.values():
         if s["author"] and db.norm(s["author"]) not in out:
-            out[db.norm(s["author"])] = {"key": db.norm(s["author"]), "name": s["author"], "en": 0, "de": 0, "minutes": 0, "series": []}
+            out[db.norm(s["author"])] = {"key": db.norm(s["author"]), "name": s["author"], "en": 0, "de": 0, "fr": 0, "minutes": 0, "series": []}
         a = out.get(db.norm(s["author"]))
         if a:
             a["series"].append({"id": s["id"], "name": s["name"], "cover": s["cover"], "owned": s["owned"], "primary": s["primary"]})
@@ -1719,7 +1811,7 @@ def authors():
         a["hours"] = round(a.pop("minutes") / 60)
         a["series"] = a["series"][:3]
         res.append(a)
-    return sorted(res, key=lambda a: -(a["en"] + a["de"]))
+    return sorted(res, key=lambda a: -sum(a[lang] for lang in config.CONTENT_LANGS))
 
 
 @app.get("/api/authors/duplicates")
@@ -1765,12 +1857,13 @@ def author_detail(key: str, request: Request):
             raise HTTPException(404, "Autor nicht gefunden")
     linked = {r["audible_asin"]: r["series_id"] for r in c.execute("SELECT audible_asin, series_id FROM edition WHERE audible_asin IS NOT NULL")}
     watch = {r["asin"] for r in c.execute("SELECT asin FROM watchlist")}
-    catalog = [{**dict(r), "series_id": linked.get(r["series_asin"]), "watched": r["series_asin"] in watch}
+    catalog = [{**dict(r), "series_id": linked.get(r["series_asin"]) if linked.get(r["series_asin"]) in data else None, "watched": r["series_asin"] in watch}
                for r in c.execute("SELECT * FROM author_catalog WHERE author_norm=? ORDER BY book_count DESC", (key,))]
+    hide_b = hidden_for(me(request)["id"])[1]
     singles = [{"id": b["id"], "title": b["title"], "lang": b["lang"], "cover": cover_of(b), "runtime_min": b["runtime_min"],
                 "finished": prog.get(b["id"], (None, False))[1], "progress": prog.get(b["id"], (None, False))[0], "owned": bool(b["owned"])}
                for b in c.execute("SELECT * FROM book WHERE (owned=1 OR wanted IS NOT NULL) AND edition_id IS NULL AND author IS NOT NULL ORDER BY title")
-               if db.norm(abs_mod.primary_author(b["author"])) == key]
+               if db.norm(abs_mod.primary_author(b["author"])) == key and b["id"] not in hide_b]
     name = mine[0]["author"] if mine else next((abs_mod.primary_author(r["author"]) for r in c.execute("SELECT author FROM book WHERE author IS NOT NULL")
                                                 if db.norm(abs_mod.primary_author(r["author"])) == key), key)
     fetched = c.execute("SELECT MIN(fetched_at) f FROM author_fetch WHERE author_norm=?", (key,)).fetchone()["f"]
@@ -1797,7 +1890,7 @@ def _annotate(items: list[dict], user_id: int | None = None) -> list[dict]:
 @app.get("/api/discover/{kind}/{lang}")
 def discover(kind: str, lang: str, request: Request):
     """Toplisten von Audible; jeder Titel trägt, wie gut er zu den Genres des Benutzers passt."""
-    if kind not in audible.LISTS or lang not in ("en", "de"):
+    if kind not in audible.LISTS or lang not in config.CONTENT_LANGS:
         raise HTTPException(404, "Liste nicht vorhanden")
     try:
         items = [dict(i) for i in audible.discover(kind, lang)]
@@ -1838,7 +1931,7 @@ def ratings_tags(request: Request):
 
 @app.get("/api/ratings/stats")
 def ratings_stats(request: Request, scope: str = "me"):
-    return ratings.stats(me(request)["id"], everyone=scope == "all")
+    return ratings.stats(me(request)["id"], everyone=scope == "all", hide=hidden_for(me(request)["id"])[1])
 
 
 @app.post("/api/ratings/book/{book_id}")
@@ -1884,6 +1977,8 @@ def player_settings_set(body: dict, request: Request):
 
 @app.post("/api/player/start")
 def player_start(body: PlayerStart, request: Request):
+    if not libraries.book_visible(libraries.allowed(me(request)), body.book_id):
+        raise HTTPException(404, "Nicht gefunden")
     try:
         return player.start(me(request)["id"], body.book_id)
     except listened.NeedLogin as exc:
@@ -2266,9 +2361,9 @@ def discover_foryou(request: Request):
 
 @app.get("/api/discover/search")
 def discover_search(request: Request, q: str = "", lang: str = "all"):
-    """Freie Suche im Audible-Katalog; «all» fragt Audible.com und Audible.de."""
+    """Freie Suche im Audible-Katalog; «all» fragt die Stores aller Sprachen in Gebrauch."""
     langs = tuple(config.LANGS) if lang == "all" else (lang,)
-    if any(l not in ("en", "de") for l in langs):
+    if any(l not in config.CONTENT_LANGS for l in langs):
         raise HTTPException(404, "Sprache nicht vorhanden")
     try:
         found = [audible.search(q, l) for l in langs]
@@ -2377,7 +2472,7 @@ def toread_discover(body: Watch, request: Request):
 @app.get("/api/calendar.ics")
 def calendar_ics(request: Request, lang: str = "all", scope: str = "followed"):
     try:
-        entries = icsfeed.select(calendar(), me(request)["id"], lang, scope)
+        entries = icsfeed.select(calendar(me(request)["id"]), me(request)["id"], lang, scope)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     ui = i18n.pick(request.query_params.get("ui"))
@@ -2525,9 +2620,14 @@ def apikey_delete(key_id: int, request: Request):
 
 
 @app.get("/api/calendar")
-def calendar():
+def calendar_view(request: Request):
+    return calendar(me(request)["id"])
+
+
+def calendar(user_id: int | None = None) -> list[dict]:
+    """Angekündigte Bände, früheste zuerst. Mit Benutzer nur aus den Bibliotheken, die er sieht."""
     out = []
-    for s in load().values():
+    for s in load(user_id).values():
         for e in s["editions"]:
             for b, st in zip(e["_books"], e["_states"]):
                 if st == "upcoming":
@@ -2536,6 +2636,22 @@ def calendar():
                                 "release_date": None if open_date(b["release_date"]) else b["release_date"],
                                 "cover": cover_of(b), "author": abs_mod.primary_author(b["author"]), "asin": b["asin"]})
     return sorted(out, key=lambda x: x["release_date"] or "9999")
+
+
+@app.get("/api/missing")
+def missing(request: Request):
+    """Fehlende, schon erschienene Bände aller Serien, neueste zuerst (wie «Wanted» in Sonarr). Bände, die die
+    Automatik sucht oder deren Suche fehlschlug, gehören dazu (state sagt, welcher Fall)."""
+    out = []
+    for s in load(me(request)["id"]).values():
+        for e in s["editions"]:
+            for b, st in zip(e["_books"], e["_states"]):
+                if st in ("missing", "searching", "failed"):
+                    out.append({"id": b["id"], "series_id": s["id"], "series": e["name"], "lang": e["lang"], "monitored": e["monitored"], "state": st,
+                                "title": titles.display(b["title"], e["name"]), "sequence": b["sequence"],
+                                "release_date": b["release_date"], "runtime_min": b["runtime_min"], "narrator": b["narrator"],
+                                "cover": cover_of(b), "author": abs_mod.primary_author(b["author"]), "asin": b["asin"]})
+    return sorted(out, key=lambda x: x["release_date"] or "", reverse=True)
 
 
 # ---------- Aufgaben, Statistik ----------
@@ -2556,13 +2672,15 @@ def task_run(key: str):
 @app.get("/api/stats")
 def stats(request: Request):
     c = db.conn()
-    data = load()
+    data = load(me(request)["id"])
+    hide_b = hidden_for(me(request)["id"])[1]
+    excl = f" AND b.id NOT IN ({','.join(map(str, sorted(hide_b)))})" if hide_b else ""  # nur Zahlen, aus der Datenbank
     tot = {}
-    for lang in ("en", "de"):
+    for lang in config.CONTENT_LANGS:
         # «Gehört» zählt für den angemeldeten Benutzer
         r = c.execute("SELECT COUNT(*) n, COALESCE(SUM(b.runtime_min),0) m, COALESCE(SUM(b.size),0) s, COALESCE(SUM(p.finished),0) f, COALESCE(SUM(b.epub),0) eb,"
                       " COALESCE(SUM(CASE WHEN p.finished=1 THEN b.runtime_min END),0) fm FROM book b"
-                      " LEFT JOIN user_progress p ON p.book_id=b.id AND p.user_id=? WHERE b.owned=1 AND b.lang=?", (me(request)["id"], lang)).fetchone()
+                      " LEFT JOIN user_progress p ON p.book_id=b.id AND p.user_id=? WHERE b.owned=1 AND b.lang=?" + excl, (me(request)["id"], lang)).fetchone()
         tot[lang] = {"books": r["n"], "hours": round(r["m"] / 60), "gb": round(r["s"] / 1e9), "finished": r["f"], "epub": r["eb"],
                      "finished_hours": round(r["fm"] / 60),
                      "series": sum(1 for s in data.values() for e in s["editions"] if e["lang"] == lang and e["owned"]),
@@ -2570,12 +2688,12 @@ def stats(request: Request):
                      "upcoming": sum(e["upcoming"] for s in data.values() for e in s["editions"] if e["lang"] == lang and e["monitored"])}
     status = Counter(s["primary"] for s in data.values())
     added = [dict(r) for r in c.execute(
-        "SELECT substr(added_at,1,7) month, lang, COUNT(*) n FROM book WHERE owned=1 AND added_at IS NOT NULL GROUP BY 1,2 ORDER BY 1")]
+        "SELECT substr(added_at,1,7) month, lang, COUNT(*) n FROM book b WHERE owned=1 AND added_at IS NOT NULL" + excl + " GROUP BY 1,2 ORDER BY 1")]
     # Autoren und Serien: eine Serie zählt mit der mittleren Laufzeit ihrer Fassungen, nicht mit
     # der Summe. Jeder Band einer Serie wiegt darum 1 / Anzahl Fassungen mit Laufzeit im Bestand; Einzelbücher ganz.
     weight = series_weights(c)
     rows = c.execute("SELECT b.author, b.narrator, b.runtime_min, e.series_id FROM book b"
-                     " LEFT JOIN edition e ON e.id=b.edition_id WHERE b.owned=1").fetchall()
+                     " LEFT JOIN edition e ON e.id=b.edition_id WHERE b.owned=1" + excl).fetchall()
     authors = Counter()
     narrators = Counter()
     spelled: dict[str, Counter] = {}  # «Pirateaba» und «pirateaba» sind dieselbe Person: nach db.norm zusammenfassen
@@ -2590,11 +2708,11 @@ def stats(request: Request):
             authors[person(b["author"])] += mins / weight.get(b["series_id"], 1) / 60
         if b["narrator"]:
             narrators[person(b["narrator"])] += mins / 60  # Sprecher je Fassung verschieden: Summe
-    files = c.execute("SELECT SUM(num_files=1) single, SUM(num_files>1) multi FROM book WHERE owned=1").fetchone()
+    files = c.execute("SELECT SUM(num_files=1) single, SUM(num_files>1) multi FROM book b WHERE owned=1" + excl).fetchone()
     longest = sorted(data.values(), key=lambda s: -s["hours"])[:10]
     return {
         "totals": tot, "series_total": len(data), "status": [{"key": k, "n": status[k]} for k in PRIORITY if status[k]],
-        "singles": c.execute("SELECT COUNT(*) FROM book WHERE owned=1 AND edition_id IS NULL").fetchone()[0],
+        "singles": c.execute("SELECT COUNT(*) FROM book b WHERE owned=1 AND edition_id IS NULL" + excl).fetchone()[0],
         "added": added, "files": {"single": files["single"] or 0, "multi": files["multi"] or 0},
         "top_authors": [{"name": spelled[k].most_common(1)[0][0], "hours": round(v)} for k, v in authors.most_common(10)],
         "top_narrators": [{"name": spelled[k].most_common(1)[0][0], "hours": round(v)} for k, v in narrators.most_common(10)],

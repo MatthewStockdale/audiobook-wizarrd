@@ -14,10 +14,10 @@ import shutil
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import audible, bundle, config, db, scoring, verify
+from . import audible, bundle, config, db, libraries, scoring, verify
 
-HINT = re.compile(r"publisher'?s pack|box(?:ed)? ?set|omnibus|sammelband", re.I)  # nur im Titel; Bandbereiche erkennt span_of
-VOLUME = re.compile(r"\b(?:book|volume|vol|band|buch)\.?\s*0*(\d{1,3})\b", re.I)
+HINT = re.compile(r"publisher'?s pack|box(?:ed)? ?set|omnibus|sammelband|coffret", re.I)  # nur im Titel; Bandbereiche erkennt span_of
+VOLUME = re.compile(r"\b(?:book|volume|vol|band|buch|tome|livre)\.?\s*0*(\d{1,3})\b", re.I)
 EXACT = 180  # Sekunden: so nahe muss eine Grenze ohne Kapiteltitel an der Laufzeit laut Audible liegen
 RETRY_DAYS = 7  # unsichere Fälle nach dieser Zeit neu planen (Audible oder Bestand können sich geändert haben)
 
@@ -62,7 +62,7 @@ def _audible_bands(book: dict) -> dict[int, dict]:
 
 
 def _audio(book: dict) -> Path:
-    path = config.LIBRARY_ROOT[book["lang"]] / book["rel_path"]
+    path = libraries.root(book) / book["rel_path"]
     files = verify.audio_files(path) if path.is_dir() else [path] if path.is_file() else []
     if len(files) != 1:
         raise ValueError(f"Erwartet wird genau eine Audiodatei, gefunden: {len(files)}")
@@ -174,7 +174,7 @@ def split(book: dict, p: dict) -> dict:
     c = db.conn()
     root = config.USENET_COMPLETE_ROOT
     src = Path(p["file"])
-    covers = [f for f in sorted(src.parent.iterdir()) if f.is_file() and f.suffix.lower() in bundle.COVER][:1] if src.parent != config.LIBRARY_ROOT[book["lang"]] else []
+    covers = [f for f in sorted(src.parent.iterdir()) if f.is_file() and f.suffix.lower() in bundle.COVER][:1] if src.parent != libraries.root(book) else []
     todo, skipped = [], []
     for part in p["parts"]:
         bid, why = _band_row(c, book, part, p["bands"][part["seq"]])
@@ -247,7 +247,7 @@ def run_one(book: dict) -> str:
 
 def _trash(book: dict) -> str:
     """Sammelband in den Papierkorb der Bibliothek (gleiche Platte, darum nur umbenennen). Gelöscht wird nichts."""
-    root = config.LIBRARY_ROOT[book["lang"]]
+    root = libraries.root(book)
     path = root / book["rel_path"]
     if not path.exists():
         return "Der Sammelband liegt nicht mehr im Bestand"

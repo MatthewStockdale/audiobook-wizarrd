@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, Headphones, Pause, Play, Send, Star, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useData } from '../api'
+import { useFeature } from '../session'
 import { Cover, Empty, Page, SkeletonGrid } from '../ui'
 import { t } from '../i18n'
 import { chapterIndex, cue, play, toggle, usePlayer } from '../player/store'
@@ -100,11 +101,12 @@ function useOnline() {
 
 /** Bewerten (gold) und Weiterempfehlen (blau) am Ende der Übersicht. */
 function Actions() {
-  const open = useData<{ open: number }>('/ratings/count', 30000).data?.open ?? 0
+  const ratings = useFeature('ratings')
+  const open = useData<{ open: number }>(ratings ? '/ratings/count' : null, 30000).data?.open ?? 0
   const btn = 'group flex min-h-16 items-center gap-3 rounded-2xl px-4 shadow-lg shadow-black/20 ring-1 ring-inset ring-white/25 transition-[transform,filter] duration-150 hover:brightness-105 active:scale-[.98]'
   return (
     <section className="mt-2 grid gap-3 sm:grid-cols-2" aria-label={t('Bewerten und Weiterempfehlen')}>
-      <Link to="/bewertungen" className={btn}
+      {ratings && <Link to="/bewertungen" className={btn}
         style={{ background: 'linear-gradient(135deg, #fde68a, #fbbf24 45%, #d97706)', color: '#3a2500' }}>
         <Star size={22} fill="currentColor" aria-hidden className="shrink-0" />
         <span className="min-w-0 flex-1">
@@ -113,7 +115,7 @@ function Actions() {
         </span>
         {open > 0 && <span className="tabular rounded-full bg-black/15 px-2 py-0.5 text-sm font-bold">{open}</span>}
         <ChevronRight size={18} aria-hidden className="shrink-0 transition-transform group-hover:translate-x-0.5" />
-      </Link>
+      </Link>}
       <Link to="/to-read/empfehlen" className={btn}
         style={{ background: 'linear-gradient(135deg, #7cc4ff, #3b82f6 50%, #1d4ed8)', color: '#ffffff' }}>
         <Send size={21} aria-hidden className="shrink-0" />

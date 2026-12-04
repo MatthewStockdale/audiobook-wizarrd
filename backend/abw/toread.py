@@ -156,6 +156,7 @@ class _Ctx:
             "SELECT book_id, updated FROM user_progress WHERE user_id=? AND (finished=1 OR progress>0)", (user_id,))}
         self.today = datetime.now(timezone.utc).date().isoformat()
         self.dl = api.own_downloads()
+        self.hidden = api.hidden_for(user_id)[1]  # Bücher aus Bibliotheken, die der Benutzer nicht sieht
 
     def entry(self, kind: str, ref: int) -> dict | None:
         """Eine Zeile (Serie mit nächstem Band oder Einzelbuch); None, wenn nichts mehr offen ist."""
@@ -174,7 +175,7 @@ class _Ctx:
                     "last": max((self.heard.get(bk["id"], "") for bk, _ in _numbered(e)), default=""), "book": _book_out(b, st, prog)}
         b = db.conn().execute("SELECT b.*, e.series_id, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id WHERE b.id=?",
                               (ref,)).fetchone()
-        if not b or prog.get(b["id"], (0, False))[1]:
+        if not b or prog.get(b["id"], (0, False))[1] or b["id"] in self.hidden:
             return None
         out = _book_out(b, api.book_state(b, self.today, self.dl), prog)
         return {"key": _key(kind, ref), "kind": kind, "series_id": b["series_id"], "series": b["series"], "author": b["author"],
@@ -525,7 +526,7 @@ def from_discover(user_id: int, item: dict) -> dict:
     auf die Liste; sonst wird er wie mit «Hinzufügen» in die Bibliothek aufgenommen und danach eingereiht."""
     from . import library
     asin = (item.get("asin") or "").strip()
-    lang = item.get("lang") if item.get("lang") in ("en", "de") else config.main_lang()
+    lang = item.get("lang") if item.get("lang") in config.CONTENT_LANGS else config.main_lang()
     kind = "series" if item.get("kind") == "series" else "book"
     if not asin:
         raise ValueError("Die Audible-Nummer fehlt")

@@ -5,6 +5,7 @@ import { Button } from './ui'
 import { GROUPS, GroupForm, type CfgView } from './Connections'
 import { t } from './i18n'
 import { Logo } from './Logo'
+import { FeatureStep } from './Features'
 import { DateFormatPicker } from './DateFormatPicker'
 import { setDateTimeFormat, type DateFormat, type TimeFormat } from './dates'
 
@@ -70,7 +71,7 @@ function DisplayStep() {
 export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () => void }) {
   const cfg = useData<CfgView>('/config')
   const [setup, setSetup] = useState(state)
-  const steps = ['welcome', ...(state.auth ? [] : ['account']), 'display', ...GROUPS.filter(g => !g.later).map(g => g.key), 'done']
+  const steps = ['welcome', 'features', ...(state.auth ? [] : ['account']), 'display', ...GROUPS.filter(g => !g.later).map(g => g.key), 'done']
   const [i, setI] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const step = steps[i]
@@ -101,6 +102,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
           <p className="text-muted">{t('Ordner gibst du so an, wie ABW sie sieht. In Docker müssen sie in der Compose-Datei eingebunden sein.')}</p>
         </div>
       )}
+      {step === 'features' && <FeatureStep />}
       {step === 'account' && <AccountStep onDone={() => { refresh(); next() }} />}
       {step === 'display' && <DisplayStep />}
       {group && (cfg.data

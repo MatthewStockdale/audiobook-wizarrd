@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import abs as abs_mod
-from . import db
+from . import db, libraries
 
 COOKIE = "abw_session"
 SESSION_DAYS = 30
@@ -103,7 +103,7 @@ def link_abs(user_id: int, abs_user: dict | None) -> None:
     if abs_user is None:
         if "$" not in row["hash"]:
             raise ValueError(f"«{row['name']}» hat kein eigenes ABW-Passwort. Setze zuerst eines, sonst kann er sich nicht mehr anmelden.")
-        c.execute("UPDATE user SET abs_user_id=NULL, abs_name=NULL, abs_active=NULL WHERE id=?", (user_id,))
+        c.execute("UPDATE user SET abs_user_id=NULL, abs_name=NULL, abs_active=NULL, abs_libs=NULL WHERE id=?", (user_id,))
     else:
         other = c.execute("SELECT name FROM user WHERE abs_user_id=? AND id<>?", (abs_user["id"], user_id)).fetchone()
         if other:
@@ -111,8 +111,8 @@ def link_abs(user_id: int, abs_user: dict | None) -> None:
         clash = c.execute("SELECT name FROM user WHERE name=? AND id<>?", (abs_user["username"], user_id)).fetchone()
         if clash:
             raise ValueError(f"Der Name «{abs_user['username']}» gehört in ABW schon einem anderen Benutzer")
-        c.execute("UPDATE user SET abs_user_id=?, abs_name=?, abs_active=? WHERE id=?",
-                  (abs_user["id"], abs_user["username"], 1 if abs_user.get("isActive", True) else 0, user_id))
+        c.execute("UPDATE user SET abs_user_id=?, abs_name=?, abs_active=?, abs_libs=? WHERE id=?",
+                  (abs_user["id"], abs_user["username"], 1 if abs_user.get("isActive", True) else 0, libraries.of_abs_user(abs_user), user_id))
     c.execute("DELETE FROM user_progress WHERE user_id=?", (user_id,))
     if abs_user is None or abs_user["id"] != row["abs_user_id"]:
         _forget(user_id)
@@ -153,9 +153,9 @@ def import_abs(abs_user: dict) -> tuple[int, bool]:
     if row:
         link_abs(row["id"], abs_user)
         return row["id"], False
-    uid = c.execute("INSERT INTO user(id, name, hash, role, created, abs_user_id, abs_name, abs_active) VALUES(?,?,?,?,?,?,?,?)",
+    uid = c.execute("INSERT INTO user(id, name, hash, role, created, abs_user_id, abs_name, abs_active, abs_libs) VALUES(?,?,?,?,?,?,?,?,?)",
                     (_new_id(), name, "", "user", datetime.now(timezone.utc).isoformat(), abs_user["id"], name,
-                     1 if abs_user.get("isActive", True) else 0)).lastrowid
+                     1 if abs_user.get("isActive", True) else 0, libraries.of_abs_user(abs_user))).lastrowid
     return uid, True
 
 

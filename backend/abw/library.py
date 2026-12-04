@@ -94,7 +94,7 @@ def process(asin: str) -> dict:
     w = c.execute("SELECT * FROM watchlist WHERE asin=?", (asin,)).fetchone()
     if not w:
         raise LookupError("Eintrag nicht gefunden")
-    lang = w["lang"] if w["lang"] in ("en", "de") else config.main_lang()
+    lang = w["lang"] if w["lang"] in config.CONTENT_LANGS else config.main_lang()
     user_id = w["user_id"] or 1
     series_id = book_id = None
     try:
@@ -112,12 +112,28 @@ def process(asin: str) -> dict:
     except Exception as exc:
         c.execute("UPDATE watchlist SET state='error', message=? WHERE asin=?", (str(exc)[:300], asin))
         raise
+    place(c, user_id, lang, series_id, book_id)
     if series_id and follows_on_add(user_id):
         notifications.follow(user_id, "series", series_id)
     c.execute("UPDATE watchlist SET state='done', message=NULL, series_id=?, book_id=? WHERE asin=?", (series_id, book_id, asin))
     from . import toread
     toread.after_process(asin, lang, w["kind"])
     return {"series_id": series_id, "book_id": book_id}
+
+
+def place(c, user_id: int, lang: str, series_id: int | None, book_id: int | None) -> None:
+    """Wer die Hauptbibliothek der Sprache nicht sieht, bekommt Hinzugefügtes in seine eigene Bibliothek; sonst wäre
+    die Serie für ihn gleich wieder unsichtbar. Gilt nur, solange noch kein Buch davon im Bestand liegt."""
+    from . import libraries
+    u = c.execute("SELECT id, role FROM user WHERE id=?", (user_id,)).fetchone()
+    lib = libraries.default_for(dict(u) if u else None, lang)
+    if not lib:
+        return
+    if series_id:
+        c.execute("UPDATE edition SET library=? WHERE series_id=? AND lang=? AND library IS NULL"
+                  " AND NOT EXISTS (SELECT 1 FROM book b WHERE b.edition_id=edition.id AND b.owned=1)", (lib, series_id, lang))
+    if book_id:
+        c.execute("UPDATE book SET library=? WHERE id=? AND owned=0 AND library IS NULL", (lib, book_id))
 
 
 def kick(series_id: int | None, book_id: int | None) -> None:
@@ -174,7 +190,7 @@ def pending(progress=lambda msg: None) -> str:
     return f"{done} von {len(rows)} Einträgen in die Bibliothek aufgenommen" if rows else "Nichts aufzunehmen"
 
 
-SKIP = re.compile(r"gekürzt|\babridged", re.I)  # Hörspiele und andere Sprecher ja
+SKIP = re.compile(r"gekürzt|\babridged|abrégé", re.I)  # Hörspiele und andere Sprecher ja
 
 
 def finished_authors(progress=lambda msg: None) -> str:
@@ -203,7 +219,7 @@ def finished_authors(progress=lambda msg: None) -> str:
             if SKIP.search(a["series_title"]) or c.execute("SELECT 1 FROM author_auto WHERE lang=? AND series_asin=?", (lang, a["series_asin"])).fetchone():
                 continue
             if c.execute("SELECT 1 FROM edition WHERE lang=? AND (audible_asin=? OR norm=?)",
-                         (lang, a["series_asin"], db.norm(a["series_title"]) or a["series_title"].lower())).fetchone() \
+                         (lang, a["series_asin"], db.series_key(a["series_title"]))).fetchone() \
                     or c.execute("SELECT 1 FROM watchlist WHERE asin=?", (a["series_asin"],)).fetchone():
                 continue  # schon in der Bibliothek oder hinzugefügt; ob überwacht, bleibt wie es ist
             todo.append((a, author, name, lang, user_id))

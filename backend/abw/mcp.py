@@ -37,11 +37,11 @@ TOOLS = {
     },
     "search_audible": {
         "description": "Im Audible-Katalog suchen (Titel, Autor, Serie). Liefert ASIN, Sprache und ob es schon im Bestand ist.",
-        "schema": {"type": "object", "properties": {"query": {"type": "string"}, "lang": {"type": "string", "enum": ["en", "de"], "default": "en"}}, "required": ["query"]},
+        "schema": {"type": "object", "properties": {"query": {"type": "string"}, "lang": {"type": "string", "enum": ["en", "de", "fr"], "default": "en"}}, "required": ["query"]},
     },
     "add_wish": {
         "description": "Buch oder Serie aus dem Audible-Katalog (ASIN aus search_audible) zur Bibliothek hinzufügen; ABW sucht es dann mit Vorrang. Ändert Daten.",
-        "schema": {"type": "object", "properties": {"asin": {"type": "string"}, "lang": {"type": "string", "enum": ["en", "de"]},
+        "schema": {"type": "object", "properties": {"asin": {"type": "string"}, "lang": {"type": "string", "enum": ["en", "de", "fr"]},
                                                    "kind": {"type": "string", "enum": ["book", "series"], "default": "book"}, "title": {"type": "string"}},
                    "required": ["asin", "lang"]},
         "write": "mcp_write",
@@ -259,7 +259,7 @@ def call(name: str, args: dict, user: dict, load, calendar) -> object:
         until = (date.today() + timedelta(days=int(args.get("days") or 60))).isoformat()
         f = notifications.follows(uid)
         series, authors = set(f["series"]), set(f["authors"])
-        rows = [e for e in calendar() if e["release_date"] and e["release_date"] <= until]
+        rows = [e for e in calendar(uid) if e["release_date"] and e["release_date"] <= until]
         if args.get("only_followed", True):
             rows = [e for e in rows if e["series_id"] in series or db.norm(e.get("author") or "") in authors]
         return [{k: e[k] for k in ("release_date", "series", "sequence", "title", "author", "lang", "series_id")} for e in rows[:100]]

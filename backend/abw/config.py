@@ -10,7 +10,11 @@ DATA_DIR = Path(os.environ.get("ABW_DATA_DIR", "./data"))
 DB_PATH = DATA_DIR / "abw.db"
 STATIC_DIR = Path(os.environ.get("ABW_STATIC_DIR", "../frontend/dist"))
 
-AUDIBLE_LANG = {"en": "english", "de": "german"}
+# Sprachen der Hörbücher, in dieser Reihenfolge (Englisch zuerst: Original der meisten Übersetzungen)
+CONTENT_LANGS = ("en", "de", "fr")
+AUDIBLE_LANG = {"en": "english", "de": "german", "fr": "french"}
+# Name der Sprache in Meldungen (übersetzt wird beim Ausliefern, siehe i18n.py)
+LANG_NAME = {"en": "Englisch", "de": "Deutsch", "fr": "Französisch"}
 # Audible-Stores: Kürzel -> (Domäne, Provider in Audiobookshelf). ASINs gelten je Store; die Wahl sollte zum Match der
 # Bibliothek in Audiobookshelf passen.
 REGIONS = {"us": ("audible.com", "audible"), "uk": ("audible.co.uk", "audible.uk"), "ca": ("audible.ca", "audible.ca"),
@@ -33,11 +37,16 @@ FIELDS: dict[str, Field] = {
     "ABS_API_KEY": Field("ABS_API_KEY", "secret", "", "abs"),
     "ABS_LIBRARY_EN": Field("ABS_LIBRARY_EN", "str", "", "library"),
     "ABS_LIBRARY_DE": Field("ABS_LIBRARY_DE", "str", "", "library"),
+    "ABS_LIBRARY_FR": Field("ABS_LIBRARY_FR", "str", "", "library"),
     "LIBRARY_EN_ROOT": Field("LIBRARY_EN_ROOT", "path", "/library-root/audiobooks-en", "library"),
     "LIBRARY_DE_ROOT": Field("LIBRARY_DE_ROOT", "path", "/library-root/audiobooks-de", "library"),
+    "LIBRARY_FR_ROOT": Field("LIBRARY_FR_ROOT", "path", "/library-root/audiobooks-fr", "library"),
     "LIBRARY_TRASH": Field("LIBRARY_TRASH", "path", "/library-root/.abw-trash", "library"),
+    # Weitere Bibliotheken: JSON-Liste [{"id": "<ABS-ID>", "lang": "en", "root": "/library-root/litrpg"}]
+    "ABS_LIBRARIES_MORE": Field("ABS_LIBRARIES_MORE", "libs", "", "library"),
     "AUDIBLE_REGION_EN": Field("AUDIBLE_REGION_EN", "region", "us", "library"),
     "AUDIBLE_REGION_DE": Field("AUDIBLE_REGION_DE", "region", "de", "library"),
+    "AUDIBLE_REGION_FR": Field("AUDIBLE_REGION_FR", "region", "fr", "library"),
     "IMPORT_ENABLED": Field("ABW_IMPORT_ENABLED", "bool", "0", "library"),
     "IMPORT_HARDLINK": Field("ABW_IMPORT_HARDLINK", "bool", "0", "library"),  # Hardlink statt Kopie, Rückfall auf Kopie
     # Ordnerstruktur beim Ablegen (siehe folders.py)
@@ -78,6 +87,8 @@ FIELDS: dict[str, Field] = {
     "WHISPER_CACHE": Field("WHISPER_CACHE", "path", "", "extra"),  # Ordner mit schon geladenem Modell
     "IMPORT_ROOT": Field("ABW_IMPORT_ROOT", "path", "/import", "extra"),  # Eingangsordner für den Handimport (nur lesend)
 }
+# Bibliotheksordner je Sprache (darin legt ABW ab; Schreibrecht nötig)
+LIBRARY_ROOT_FIELDS = tuple(f"LIBRARY_{lang.upper()}_ROOT" for lang in CONTENT_LANGS)
 PREFIX = "cfg:"
 _stored: dict[str, str] = {}  # in der Datenbank gespeicherte Werte
 
@@ -127,12 +138,37 @@ def _typed(name: str, text: str):
         return text.strip() if not folders.problem(text, single=name == "FOLDER_SINGLE") else FIELDS[name].default
     if kind == "region":
         return text.strip().lower() if text.strip().lower() in REGIONS else FIELDS[name].default
+    if kind == "libs":
+        return parse_libs(text)
     if kind == "float":
         try:
             return float(text)
         except ValueError:
             return float(FIELDS[name].default)
     return text.strip()
+
+
+def parse_libs(text: str) -> list[dict]:
+    """Weitere Bibliotheken aus dem gespeicherten JSON; unvollständige Einträge fallen weg."""
+    import json
+    try:
+        rows = json.loads(text) if text.strip() else []
+    except ValueError:
+        return []
+    return [{"id": str(r["id"]).strip(), "lang": r["lang"], "root": str(r.get("root") or "").strip()}
+            for r in rows if isinstance(r, dict) and str(r.get("id") or "").strip() and r.get("lang") in AUDIBLE_LANG]
+
+
+def libs_ok(text: str) -> bool:
+    """Prüft die Liste der weiteren Bibliotheken vor dem Speichern."""
+    import json
+    try:
+        rows = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(rows, list) and all(
+        isinstance(r, dict) and str(r.get("id") or "").strip() and r.get("lang") in AUDIBLE_LANG
+        and str(r.get("root") or "").startswith("/") for r in rows)
 
 
 def reload(conn=None) -> None:
@@ -151,20 +187,37 @@ def reload(conn=None) -> None:
         if f.kind != "secret":
             g[name] = _typed(name, raw(name))
     # Pfade ohne Wert behalten ihren Grundwert, damit Path-Rechnungen nicht an None scheitern
-    for name in ("LIBRARY_EN_ROOT", "LIBRARY_DE_ROOT", "LIBRARY_TRASH", "USENET_COMPLETE_ROOT", "TORRENT_COMPLETE_ROOT"):
+    for name in (*LIBRARY_ROOT_FIELDS, "LIBRARY_TRASH", "USENET_COMPLETE_ROOT", "TORRENT_COMPLETE_ROOT"):
         if g[name] is None:
             g[name] = Path(FIELDS[name].default)
     g["QBIT_SAVE_ROOT"] = str(g["QBIT_SAVE_ROOT"] or "").rstrip("/")
     g["WHISPER_CACHE"] = str(g["WHISPER_CACHE"] or "")
-    g["ABS_LIBRARIES"] = {"en": g["ABS_LIBRARY_EN"], "de": g["ABS_LIBRARY_DE"]}  # Sprache -> Bibliotheks-ID
-    g["LIBRARY_ROOT"] = {"en": g["LIBRARY_EN_ROOT"], "de": g["LIBRARY_DE_ROOT"]}
-    region = {"en": g["AUDIBLE_REGION_EN"], "de": g["AUDIBLE_REGION_DE"]}
+    g["ABS_LIBRARIES"] = {lang: g[f"ABS_LIBRARY_{lang.upper()}"] for lang in CONTENT_LANGS}  # Sprache -> Hauptbibliothek
+    g["LIBRARY_ROOT"] = {lang: g[f"LIBRARY_{lang.upper()}_ROOT"] for lang in CONTENT_LANGS}
+    # Alle Bibliotheken, je Sprache die Hauptbibliothek zuerst: ID -> {id, lang, root, main}
+    libs = {lib: {"id": lib, "lang": lang, "root": g["LIBRARY_ROOT"][lang], "main": True} for lang, lib in g["ABS_LIBRARIES"].items() if lib}
+    for r in g["ABS_LIBRARIES_MORE"]:
+        if r["id"] not in libs:
+            libs[r["id"]] = {"id": r["id"], "lang": r["lang"], "root": Path(r["root"]) if r["root"] else None, "main": False}
+    g["LIBS"] = libs
+    region = {lang: g[f"AUDIBLE_REGION_{lang.upper()}"] for lang in CONTENT_LANGS}
     g["AUDIBLE_SITE"] = {lang: REGIONS[r][0] for lang, r in region.items()}  # für Links auf die Audible-Seite
     g["MARKETPLACE"] = {lang: f"https://api.{REGIONS[r][0]}" for lang, r in region.items()}
     g["ABS_PROVIDER"] = {lang: REGIONS[r][1] for lang, r in region.items()}
-    # Sprachen in Gebrauch: die mit einer Bibliothek. Ohne jede Bibliothek (frische Installation) beide, damit
-    # Entdecken und Suche im Audible-Katalog schon gehen.
-    g["LANGS"] = [lang for lang in ("en", "de") if g["ABS_LIBRARIES"][lang]] or ["en", "de"]
+    # Sprachen in Gebrauch: die mit einer Bibliothek. Ohne jede Bibliothek (frische Installation) Englisch und Deutsch,
+    # damit Entdecken und Suche im Audible-Katalog schon gehen.
+    g["LANGS"] = [lang for lang in CONTENT_LANGS if any(x["lang"] == lang for x in libs.values())] or ["en", "de"]
+
+
+def main_lib(lang: str) -> str | None:
+    """Hauptbibliothek einer Sprache; ohne sie die erste weitere Bibliothek dieser Sprache."""
+    return ABS_LIBRARIES.get(lang) or next((x["id"] for x in LIBS.values() if x["lang"] == lang), None)
+
+
+def lib_root(lib: str | None, lang: str) -> Path:
+    """Ordner einer Bibliothek aus Sicht von ABW; ohne Bibliothek oder Ordner der Ordner der Sprache."""
+    x = LIBS.get(lib or main_lib(lang) or "")
+    return x["root"] if x and x["root"] else LIBRARY_ROOT[lang]
 
 
 def main_lang() -> str:

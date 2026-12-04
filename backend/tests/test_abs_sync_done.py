@@ -43,6 +43,7 @@ def lib(monkeypatch):
     monkeypatch.setattr(abs_mod, "_client", lambda: FakeAbs())
     monkeypatch.setitem(config.ABS_LIBRARIES, "en", "lib-en")
     monkeypatch.setitem(config.ABS_LIBRARIES, "de", "")
+    monkeypatch.setattr(config, "LIBS", {"lib-en": {"id": "lib-en", "lang": "en", "root": None, "main": True}})
 
     def add(asin, title, state="imported"):
         bid = c.execute("INSERT INTO book(lang, asin, title, owned) VALUES('en',?,?,0)", (asin, title)).lastrowid
@@ -92,6 +93,7 @@ def scanner(monkeypatch, tmp_path):
     monkeypatch.setattr(abs_mod, "_client", lambda: FakeScan())
     monkeypatch.setitem(config.ABS_LIBRARIES, "en", "lib-en")
     monkeypatch.setitem(config.LIBRARY_ROOT, "en", tmp_path)
+    monkeypatch.setattr(config, "LIBS", {"lib-en": {"id": "lib-en", "lang": "en", "root": None, "main": True}})
     monkeypatch.setattr(abs_mod, "_abs_root", {})
     monkeypatch.setattr(abs_mod, "_nudged", {})
     book = tmp_path / "Serie" / "Book 1 - Titel"

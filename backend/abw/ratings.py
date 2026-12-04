@@ -184,14 +184,16 @@ def summary(stars: list[int], mine: list[int]) -> dict | None:
     return {"avg": round(sum(stars) / len(stars), 1), "count": len(stars), "mine": round(sum(mine) / len(mine), 1) if mine else None}
 
 
-def stats(user_id: int, everyone: bool = False) -> dict:
-    """Statistik: Verteilung der Sterne, beste Autoren, Sprecher und Serien (mindestens zwei bewertete Bücher)."""
+def stats(user_id: int, everyone: bool = False, hide: set[int] = frozenset()) -> dict:
+    """Statistik: Verteilung der Sterne, beste Autoren, Sprecher und Serien (mindestens zwei bewertete Bücher). `hide`:
+    Bücher aus Bibliotheken, die der Benutzer nicht sieht (zählen auch bei «alle» nicht)."""
     from . import abs as abs_mod
     c = db.conn()
     where, args = ("", ()) if everyone else (" AND r.user_id=?", (user_id,))
     rows = c.execute(
-        "SELECT r.stars, b.author, b.narrator, e.series_id, e.name series FROM rating r JOIN book b ON b.id=r.book_id"
+        "SELECT b.id, r.stars, b.author, b.narrator, e.series_id, e.name series FROM rating r JOIN book b ON b.id=r.book_id"
         f" LEFT JOIN edition e ON e.id=b.edition_id WHERE 1=1{where}", args).fetchall()
+    rows = [r for r in rows if r["id"] not in hide]
     rated = [r for r in rows if r["stars"]]
     dist = {n: sum(1 for r in rated if r["stars"] == n) for n in range(1, 6)}
 

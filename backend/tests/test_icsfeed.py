@@ -38,7 +38,7 @@ def test_ics_gueltig():
 def test_zugang_nur_mit_schluessel(monkeypatch):
     db.init()
     c = TestClient(api.app)
-    monkeypatch.setattr(api, "calendar", lambda: E)
+    monkeypatch.setattr(api, "calendar", lambda user_id=None: E)
     tok = auth.feed_token(1)
     assert auth.feed_token(1) == tok
     r = c.get(f"/api/calendar.ics?token={tok}&scope=all&lang=de")

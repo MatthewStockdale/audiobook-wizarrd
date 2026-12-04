@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from . import config, db, library
+from . import config, db, libraries, library
 
 
 def _client() -> httpx.Client:
@@ -63,9 +63,8 @@ def sync(progress=lambda msg: None) -> str:
     counts = {}
     with _client() as http:
         prog = {p["libraryItemId"]: p for p in http.get("/api/me").raise_for_status().json().get("mediaProgress", [])}
-        for lang, lib in config.ABS_LIBRARIES.items():
-            if not lib:
-                continue
+        for x in config.LIBS.values():
+            lang, lib = x["lang"], x["id"]
             page, n = 0, 0
             while True:
                 r = http.get(f"/api/libraries/{lib}/items", params={"limit": 500, "page": page}).raise_for_status().json()
@@ -75,9 +74,9 @@ def sync(progress=lambda msg: None) -> str:
                     if it.get("isMissing"):
                         continue
                     if not it["media"].get("numAudioFiles") and it["media"].get("ebookFormat"):
-                        _ebook_only(c, lang, it)  # nur ein E-Book im Ordner: das Hörbuch fehlt noch
+                        _ebook_only(c, lang, it, lib)  # nur ein E-Book im Ordner: das Hörbuch fehlt noch
                         continue
-                    _upsert_item(c, lang, it, prog.get(it["id"]))
+                    _upsert_item(c, lang, it, prog.get(it["id"]), lib)
                     seen.add(it["id"])
                     n += 1
                 c.execute("COMMIT")
@@ -85,7 +84,7 @@ def sync(progress=lambda msg: None) -> str:
                 page += 1
                 if len(items) < 500:
                     break
-            counts[lang] = n
+            counts[lang] = counts.get(lang, 0) + n
     if not seen:
         raise RuntimeError("Audiobookshelf lieferte keine Bücher; Bestand bleibt unverändert")
     c.execute("BEGIN IMMEDIATE")
@@ -99,6 +98,7 @@ def sync(progress=lambda msg: None) -> str:
             c.execute("DELETE FROM book WHERE id=?", (row["id"],))
     from . import variants
     variants.assign(c)  # andere Sprecher, Hörspiel, gekürzt: als Fassung unter der Sprache
+    libraries.assign_editions(c)
     cleanup(c)
     # Abgelegte Downloads abschliessen, sobald Audiobookshelf das Buch kennt; nicht erst am Ende der Ankunftsprüfung,
     # die bei vielen Sammelband-Bänden stundenlang laufen kann
@@ -131,7 +131,7 @@ def find_edition(c, lang: str, key: str):
 
 
 def get_edition(c, lang: str, name: str) -> int:
-    key = db.norm(name) or name.lower()
+    key = db.series_key(name)
     ed = find_edition(c, lang, key)
     if ed:
         return ed["id"]
@@ -143,22 +143,23 @@ def get_edition(c, lang: str, name: str) -> int:
                      (sid, lang, name, key)).lastrowid
 
 
-def _ebook_only(c, lang: str, it: dict) -> None:
+def _ebook_only(c, lang: str, it: dict, library: str | None = None) -> None:
     """Eintrag ohne Tondateien (E-Book vorab oder von Hand abgelegt): zählt nicht als vorhandenes Hörbuch.
     Gehört er zu einem fehlenden Band, merkt sich ABW den Ordner; das Hörbuch kommt später dort hinein."""
     md = it["media"]["metadata"]
     ser = split_series(md.get("seriesName"))
     if not ser or it["media"].get("ebookFormat") != "epub" or not it.get("relPath"):
         return
-    ed = find_edition(c, lang, db.norm(ser[0]) or ser[0].lower())
+    ed = find_edition(c, lang, db.series_key(ser[0]))
     seq = db.parse_seq(ser[1])
     if not ed or (not md.get("asin") and seq is None):
         return
-    c.execute("UPDATE book SET epub=1, pre_path=COALESCE(pre_path, ?) WHERE id=(SELECT id FROM book WHERE edition_id=? AND owned=0"
-              " AND ((asin IS NOT NULL AND asin=?) OR (seq IS NOT NULL AND seq=?)) LIMIT 1)", (it["relPath"], ed["id"], md.get("asin") or None, seq))
+    c.execute("UPDATE book SET epub=1, library=CASE WHEN pre_path IS NULL THEN ? ELSE library END, pre_path=COALESCE(pre_path, ?)"
+              " WHERE id=(SELECT id FROM book WHERE edition_id=? AND owned=0"
+              " AND ((asin IS NOT NULL AND asin=?) OR (seq IS NOT NULL AND seq=?)) LIMIT 1)", (library, it["relPath"], ed["id"], md.get("asin") or None, seq))
 
 
-def _upsert_item(c, lang: str, it: dict, prog: dict | None) -> None:
+def _upsert_item(c, lang: str, it: dict, prog: dict | None, library: str | None = None) -> None:
     media = it["media"]
     md = media["metadata"]
     ser = split_series(md.get("seriesName"))
@@ -173,7 +174,7 @@ def _upsert_item(c, lang: str, it: dict, prog: dict | None) -> None:
         subtitle=md.get("subtitle"), author=md.get("authorName"), narrator=md.get("narratorName"),
         sequence=sequence, seq=db.parse_seq(sequence),
         runtime_min=round((media.get("duration") or 0) / 60) or None,
-        abs_item_id=it["id"], owned=1, size=media.get("size") or it.get("size"),
+        abs_item_id=it["id"], library=library, owned=1, size=media.get("size") or it.get("size"),
         num_files=media.get("numAudioFiles"), num_chapters=media.get("numChapters"), added_at=_iso(it.get("addedAt")),
         rel_path=it.get("relPath"), progress=(prog or {}).get("progress"), finished=1 if (prog or {}).get("isFinished") else 0,
     )
@@ -216,7 +217,7 @@ def _upsert_item(c, lang: str, it: dict, prog: dict | None) -> None:
         notifications.book_event("available", "Neu im Bestand", b)
 
 
-_abs_root: dict[str, str] = {}  # Sprache -> Bibliotheksordner aus Sicht von Audiobookshelf
+_abs_root: dict[str, str] = {}  # Bibliothek -> Bibliotheksordner aus Sicht von Audiobookshelf
 _nudged: dict[int, datetime] = {}  # Download -> letzter erneuter Anstoss
 NUDGE_AFTER = timedelta(minutes=15)
 MEDIA = (".m4b", ".m4a", ".mp3", ".aac", ".ogg", ".opus", ".flac", ".wav", ".wma", ".epub", ".pdf")
@@ -233,17 +234,20 @@ def _first_file(path: Path) -> Path | None:
 def scan(lang: str, path: str | Path | None = None) -> None:
     """Audiobookshelf neu einlesen lassen. Mit `path` (Buchordner oder Datei aus Sicht von ABW) nur dieses Buch über den
     Ordner-Wächter (`/api/watcher/update`, wenige Sekunden); sonst oder wenn das nicht geht, die ganze Bibliothek
-    (auf dem NAS 15 bis 45 Minuten, und ein zweiter Anstoss während eines laufenden Scans wird verworfen)."""
-    lib = config.ABS_LIBRARIES[lang]
+    (auf dem NAS 15 bis 45 Minuten, und ein zweiter Anstoss während eines laufenden Scans wird verworfen).
+    Die Bibliothek ergibt sich aus dem Pfad; ohne Pfad die Hauptbibliothek der Sprache."""
+    lib = libraries.lib_for_path(lang, Path(path)) if path is not None else config.main_lib(lang)
+    if not lib:
+        return
     with _client() as http:
         if path is not None:
             try:
                 f = _first_file(Path(path))
                 if f is not None:
-                    rel = f.relative_to(config.LIBRARY_ROOT[lang]).as_posix()
-                    if lang not in _abs_root:
-                        _abs_root[lang] = http.get(f"/api/libraries/{lib}").raise_for_status().json()["folders"][0]["fullPath"].rstrip("/")
-                    http.post("/api/watcher/update", json={"libraryId": lib, "path": f"{_abs_root[lang]}/{rel}", "type": "add"}).raise_for_status()
+                    rel = f.relative_to(config.lib_root(lib, lang)).as_posix()
+                    if lib not in _abs_root:
+                        _abs_root[lib] = http.get(f"/api/libraries/{lib}").raise_for_status().json()["folders"][0]["fullPath"].rstrip("/")
+                    http.post("/api/watcher/update", json={"libraryId": lib, "path": f"{_abs_root[lib]}/{rel}", "type": "add"}).raise_for_status()
                     return
             except (ValueError, OSError, KeyError, IndexError, httpx.HTTPError):
                 pass  # dann eben die ganze Bibliothek
@@ -276,12 +280,12 @@ def nudge_waiting() -> int:
 
 
 def scan_all(progress=lambda msg: None) -> str:
-    """Rückfallebene: beide Bibliotheken komplett einlesen lassen."""
+    """Rückfallebene: alle Bibliotheken komplett einlesen lassen."""
     done = []
-    for lang, lib in config.ABS_LIBRARIES.items():
-        if lib:
-            scan(lang)
-            done.append(lang.upper())
+    with _client() as http:
+        for x in config.LIBS.values():
+            http.post(f"/api/libraries/{x['id']}/scan").raise_for_status()
+            done.append(x["lang"].upper())
     return "Scan angestossen: " + ", ".join(done)
 
 
@@ -461,18 +465,18 @@ def sync_progress(progress=lambda msg: None) -> str:
         for u in linked:
             a = known.get(u["abs_user_id"])
             if not a or not a.get("isActive", True):
-                state[u["id"]] = (None, 0)
+                state[u["id"]] = (None, 0, None)
                 continue
-            state[u["id"]] = (a["username"], 1)
+            state[u["id"]] = (a["username"], 1, libraries.of_abs_user(a))
             progress(f"Hörfortschritt von {u['name']}")
             data[u["id"]] = _entries(http.get(f"/api/users/{a['id']}").raise_for_status().json().get("mediaProgress"))
         if not first or not first["abs_user_id"]:
             data[1] = _entries(http.get("/api/me").raise_for_status().json().get("mediaProgress"))
     books = {r["abs_item_id"]: r["id"] for r in c.execute("SELECT id, abs_item_id FROM book WHERE abs_item_id IS NOT NULL")}
     c.execute("BEGIN IMMEDIATE")
-    for uid, (name, active) in state.items():
+    for uid, (name, active, libs) in state.items():
         if active:
-            c.execute("UPDATE user SET abs_name=?, abs_active=1 WHERE id=?", (name, uid))
+            c.execute("UPDATE user SET abs_name=?, abs_active=1, abs_libs=? WHERE id=?", (name, libs, uid))
         else:
             # Konto in Audiobookshelf gesperrt oder gelöscht: kein Zugang mehr über dessen Passwort, offene Sitzungen enden
             c.execute("UPDATE user SET abs_active=0 WHERE id=?", (uid,))
