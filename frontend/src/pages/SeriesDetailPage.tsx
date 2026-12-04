@@ -137,7 +137,8 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
   const autoSt = useData<{ running: boolean; result: string | null; text: string }>(autoRun ? `/books/${b.id}/autosearch` : null, 2000).data
   const autoBusy = autoRun && (!autoSt || autoSt.running)
   const startAuto = async () => { await api(`/books/${b.id}/autosearch`, { method: 'POST' }); setAutoRun(true) }
-  const link = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : b.asin ? audibleUrl(lang, b.asin) : null
+  const link = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : b.asin ? audibleUrl(lang, b.asin) : b.source?.url ?? null
+  const where = b.abs_item_id ? t('in Audiobookshelf') : b.asin || !b.source ? t('bei Audible') : t('bei {{v0}}', { v0: b.source.name })
   return (
     <li className={`flex gap-3 rounded-xl border border-line bg-surface p-3 ${b.state === 'owned' ? '' : 'border-dashed'}`}>
       {b.state === 'owned' && b.abs_item_id && listen ? (
@@ -160,7 +161,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
               className="line-clamp-2 font-[family-name:var(--font-sans)] text-[15px] font-semibold leading-snug tracking-normal">{b.title}</h3>
           </div>
           {link && (
-            <a href={link} target="_blank" rel="noreferrer" aria-label={t('{{v0}} {{v1}} öffnen', { v0: b.title, v1: b.abs_item_id ? t('in Audiobookshelf') : t('bei Audible') })}
+            <a href={link} target="_blank" rel="noreferrer" aria-label={t('{{v0}} {{v1}} öffnen', { v0: b.title, v1: where })}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-faint hover:text-text"><ExternalLink size={15} aria-hidden /></a>
           )}
         </div>
@@ -179,6 +180,12 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((b.progress ?? 0) * 100)}>
             <div className="h-full rounded-full" style={{ width: `${Math.round((b.progress ?? 0) * 100)}%`, background: 'var(--accent)' }} />
           </div>
+        )}
+        {b.source && b.state !== 'owned' && (
+          <p className="text-xs text-faint">
+            {t('Nicht bei Audible, gefunden bei {{v0}}', { v0: b.source.name })}
+            {b.source.date ? (b.source.out ? t(' · Buch erschienen {{v0}}', { v0: fmtDate(b.source.date) }) : t(' · Buch erscheint {{v0}}', { v0: fmtDate(b.source.date) })) : ''}
+          </p>
         )}
         {note && <p className="text-xs text-faint">{note}</p>}
         <BookRating b={b} onChange={onChange} />

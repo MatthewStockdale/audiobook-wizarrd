@@ -5,7 +5,7 @@ import traceback
 from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
-from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, upgrade, wishlist
+from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, upgrade, wishlist
 
 # key -> (Name, Beschreibung, Intervall in Minuten, Funktion)
 TASKS = {
@@ -38,6 +38,7 @@ TASKS = {
     "library_tags": ("Genres und Tags der Bibliothek", "Holt Kategorien und Beschreibung der ersten Bände jeder Serie und aller Einzelbücher bei Audible, damit sich die Serienansicht nach Genre und Tag filtern lässt. Höchstens 1000 Bücher pro Lauf, Audible-Angaben einen Monat zwischengespeichert; neue Serien erscheinen im Filter nach dem nächsten Lauf.", 60, librarytags.sync),
     "narrators": ("Sprechern folgen", "Fragt Audible.com und Audible.de nach neuen Titeln der markierten Sprecher und meldet sie allen, die den Sprecher markiert haben.", 1440, narrators.check),
     "upgrade": ("Qualitäts-Upgrade", "Sucht für bis zu drei Bücher im Bestand mit schwacher Datenrate eine bessere Fassung und lädt nur sichere Treffer mit deutlich mehr Daten je Minute. Nach der Ankunft ersetzt nur eine eindeutig bessere Fassung den Bestand. Nur bei eingeschaltetem Schalter.", 60, upgrade.run),
+    "fallback": ("Weitere Kataloge prüfen", "Sucht Bände, die Audible nicht führt, bei Audiobook Guild, AudioSilo und (mit Schlüssel) Hardcover und nimmt sie als fehlend oder angekündigt auf. Mit Audible-Serie nur Bände nach dem letzten Audible-Band. Jede Serie einmal pro Woche, höchstens 150 pro Lauf.", 360, fallback.sync),
     "authors": ("Autorenkatalog prüfen", "Sucht weitere Serien deiner Autoren auf Audible.com und Audible.de und verknüpft Sprachfassungen.", 1440, audible.sync_authors),
 }
 # Aufgaben, die nur für eine zuschaltbare Funktion arbeiten; ist sie aus, laufen sie nicht

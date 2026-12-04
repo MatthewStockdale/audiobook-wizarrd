@@ -262,6 +262,10 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("book", "library", "TEXT"),  # Bibliothek in Audiobookshelf, in der das Buch liegt; NULL = Hauptbibliothek der Sprache
     ("edition", "library", "TEXT"),  # Bibliothek der Fassung: neue Bände kommen dorthin; NULL = Hauptbibliothek der Sprache
     ("user", "abs_libs", "TEXT"),  # Bibliotheken, die das verknüpfte Konto in Audiobookshelf sieht (JSON-Liste); NULL = alle
+    ("book", "src", "TEXT"),  # Band aus einem weiteren Katalog (abw/fallback.py): guild, audiosilo, hardcover; NULL = Audible oder Bestand
+    ("book", "src_url", "TEXT"),  # Seite des Bandes in diesem Katalog
+    ("book", "src_date", "TEXT"),  # Hardcover: Erscheinen des Buches (E-Book), wenn das Hörbuch noch keinen Termin hat
+    ("edition", "fb_at", "TEXT"),  # letzte Abfrage der weiteren Kataloge
 ]
 
 

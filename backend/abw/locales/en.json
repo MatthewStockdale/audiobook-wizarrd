@@ -882,5 +882,15 @@
  "französisch in {0} statt {1} Teile geteilt, Gesamtlaufzeit passt {2}": "French, split into {0} instead of {1} parts, total runtime matches {2}",
  "{0} ({1}, {2} Band)": "{0} ({1}, {2} volume)",
  "{0} ({1}, {2} Bände)": "{0} ({1}, {2} volumes)",
- "Französisch": "French"
+ "Französisch": "French",
+ "Audiobook Guild erreichbar, Hardcover ohne Schlüssel aus": "Audiobook Guild reachable, Hardcover off without a key",
+ "Audiobook Guild nicht erreichbar: {0}": "Audiobook Guild not reachable: {0}",
+ "Audiobook Guild und Hardcover erreichbar": "Audiobook Guild and Hardcover reachable",
+ "Hardcover lehnt den Schlüssel ab: {0}": "Hardcover rejects the key: {0}",
+ "Keine weiteren Kataloge eingeschaltet": "No further catalogues switched on",
+ "Sucht Bände, die Audible nicht führt, bei Audiobook Guild, AudioSilo und (mit Schlüssel) Hardcover und nimmt sie als fehlend oder angekündigt auf. Mit Audible-Serie nur Bände nach dem letzten Audible-Band. Jede Serie einmal pro Woche, höchstens 150 pro Lauf.": "Looks for volumes Audible does not carry at Audiobook Guild, AudioSilo and (with a key) Hardcover and adds them as missing or announced. For series known to Audible, only volumes after the last Audible volume. Each series once a week, at most 150 per run.",
+ "Weitere Kataloge prüfen": "Check further catalogues",
+ "{0} Serien abgefragt, {1} Bände ergänzt": "{0} series checked, {1} volumes added",
+ "{0} von {1} Serien abgefragt": "{0} of {1} series checked",
+ "Audiobook Guild drosselt gerade": "Audiobook Guild is throttling right now"
 }

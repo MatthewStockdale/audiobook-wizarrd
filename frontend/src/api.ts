@@ -25,6 +25,8 @@ export interface Book {
   ebook: { state: 'loading' | 'none' | 'error' | null; message: string | null } | null
   download: { state: string; progress: number | null; release_title: string; source: string } | null; status_from: 'abw' | null
   rating: { mine: number | null; skipped: boolean; others: { name: string; stars: number }[] } | null
+  /** Band aus einem weiteren Katalog, weil Audible ihn nicht führt; date = Erscheinen als Buch (Hardcover) */
+  source?: { key: string; name: string; url: string | null; date: string | null; out: boolean } | null
 }
 export interface Edition {
   id: number; lang: Lang; name: string; audible_asin: string | null; monitored: boolean; link_source: string

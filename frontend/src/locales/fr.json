@@ -1683,5 +1683,15 @@
  "Andere Sprache": "Autre langue",
  "Abgeschaltet": "Désactivées",
  "In dieser Auswahl fehlt kein erschienener Band.": "Aucun tome paru ne manque dans cette sélection.",
- "Im Bestand auf {{v0}}": "Possédée en {{v0}}"
+ "Im Bestand auf {{v0}}": "Possédée en {{v0}}",
+ " · Buch erscheint {{v0}}": " · livre prévu le {{v0}}",
+ " · Buch erschienen {{v0}}": " · livre paru le {{v0}}",
+ "AudioSilo (offener Katalog)": "AudioSilo (catalogue ouvert)",
+ "Audiobook Guild (nur Englisch)": "Audiobook Guild (anglais uniquement)",
+ "Für Bände, die Audible nicht führt: Manche Verlage verkaufen neue Bände nur im eigenen Shop. ABW fragt diese Kataloge einmal pro Woche je Serie und nimmt fehlende Bände auf. Hardcover kennt auch E-Books und meldet so früh, dass ein Band kommt.": "Pour les tomes absents d'Audible : certains éditeurs vendent les nouveaux tomes uniquement dans leur propre boutique. ABW interroge ces catalogues une fois par semaine pour chaque série et ajoute les tomes manquants. Hardcover connaît aussi les e-books et signale ainsi tôt qu'un tome arrive.",
+ "Hardcover-API-Schlüssel": "Clé API Hardcover",
+ "Kostenlos unter hardcover.app › Account › API. Leer = Hardcover aus": "Gratuite sur hardcover.app › Account › API. Vide = Hardcover désactivé",
+ "Nicht bei Audible, gefunden bei {{v0}}": "Absent d’Audible, trouvé sur {{v0}}",
+ "Weitere Kataloge": "Autres catalogues",
+ "bei {{v0}}": "sur {{v0}}"
 }

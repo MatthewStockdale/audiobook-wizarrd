@@ -81,6 +81,10 @@ FIELDS: dict[str, Field] = {
     "NTFY_TOKEN": Field("NTFY_TOKEN", "secret", "", "notify"),
     "WEBHOOK_URL": Field("ABW_WEBHOOK_URL", "secret", "", "notify"),  # Discord, Slack, Teams oder eigener Empfänger (JSON)
     "PUBLIC_URL": Field("ABW_PUBLIC_URL", "url", "", "notify"),
+    # Weitere Kataloge für Bände, die Audible nicht führt (fallback.py); Hardcover nur mit eigenem Schlüssel
+    "FALLBACK_GUILD": Field("ABW_FALLBACK_GUILD", "bool", "1", "catalogs"),
+    "FALLBACK_AUDIOSILO": Field("ABW_FALLBACK_AUDIOSILO", "bool", "1", "catalogs"),
+    "HARDCOVER_TOKEN": Field("HARDCOVER_TOKEN", "secret", "", "catalogs"),
     "FLARESOLVERR_URL": Field("FLARESOLVERR_URL", "url", "", "extra"),  # optional: Goodreads und Erweiterungen
     "AUDIBLE_DELAY": Field("AUDIBLE_DELAY", "float", "0.35", "extra"),
     "WHISPER_MODEL": Field("WHISPER_MODEL", "str", "small", "extra"),

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, player, plugins, push, ratings, readalong, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, player, plugins, push, ratings, readalong, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -221,6 +221,8 @@ def public(s: dict, with_books: bool = False, user_id: int | None = None) -> dic
                 "finished": e["_prog"].get(b["id"], (None, False))[1],
                 "added_at": b["added_at"], "download": dl.get(b["id"]), "epub": bool(b["epub"]), "ebook": eb.get(b["id"]),
                 "rating": rated.get(b["id"]),
+                "source": {"key": b["src"], "name": fallback.NAMES.get(b["src"], b["src"]), "url": b["src_url"], "date": b["src_date"],
+                           "out": bool(b["src_date"]) and b["src_date"] <= date.today().isoformat()} if b["src"] else None,
                 "status_from": "abw" if b["id"] in dl or (auto_on() and s["auto"] and e["monitored"]) else None,
             } for b, st in zip(e["_books"], e["_states"])]
         eds.append(d)
@@ -1232,6 +1234,7 @@ def config_test(body: ConfigTest):
         "qbit": lambda: setup.torrent(v("TORRENT_CLIENT"), v("QBIT_URL"), v("QBIT_USERNAME"), v("QBIT_PASSWORD"), v("DEBRID_API_KEY")),
         "notify": lambda: setup.notify(v("NTFY_URL"), v("WEBHOOK_URL")),
         "extra": lambda: setup.flaresolverr(v("FLARESOLVERR_URL")),
+        "catalogs": lambda: fallback.check(v("HARDCOVER_TOKEN")),
     }
     if body.service.startswith("path:"):
         name = body.service[5:]

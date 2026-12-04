@@ -112,6 +112,15 @@ export const GROUPS: Group[] = [
     ],
   },
   {
+    key: 'catalogs', title: t('Weitere Kataloge'), test: 'catalogs', optional: true, later: true,
+    text: t('Für Bände, die Audible nicht führt: Manche Verlage verkaufen neue Bände nur im eigenen Shop. ABW fragt diese Kataloge einmal pro Woche je Serie und nimmt fehlende Bände auf. Hardcover kennt auch E-Books und meldet so früh, dass ein Band kommt.'),
+    fields: [
+      { name: 'FALLBACK_GUILD', label: t('Audiobook Guild (nur Englisch)'), type: 'checkbox' },
+      { name: 'FALLBACK_AUDIOSILO', label: t('AudioSilo (offener Katalog)'), type: 'checkbox' },
+      { name: 'HARDCOVER_TOKEN', label: t('Hardcover-API-Schlüssel'), type: 'password', hint: t('Kostenlos unter hardcover.app › Account › API. Leer = Hardcover aus') },
+    ],
+  },
+  {
     key: 'extra', title: t('Weiteres'), test: 'extra', optional: true, text: t('FlareSolverr für Genres von Goodreads und für Erweiterungen.'),
     fields: [
       { name: 'FLARESOLVERR_URL', label: t('FlareSolverr-Adresse'), hint: t('z. B. http://flaresolverr:8191/v1') },

@@ -878,5 +878,15 @@
  "vorhandene passt nicht, keine bessere": "l'existant ne correspond pas, rien de mieux",
  "{0} geprüft, {1} ASIN gesetzt, {2} zu prüfen, {3} offen": "{0} vérifiés, {1} ASIN définis, {2} à vérifier, {3} restants",
  "{0} von {1} Ordnern geprüft": "{0} dossiers vérifiés sur {1}",
- "{0}: jede Bibliothek braucht eine ID, die Sprache en, de oder fr und einen Ordner, der mit / beginnt": "{0} : chaque bibliothèque a besoin d'un ID, de la langue en, de ou fr et d'un dossier commençant par /"
+ "{0}: jede Bibliothek braucht eine ID, die Sprache en, de oder fr und einen Ordner, der mit / beginnt": "{0} : chaque bibliothèque a besoin d'un ID, de la langue en, de ou fr et d'un dossier commençant par /",
+ "Audiobook Guild erreichbar, Hardcover ohne Schlüssel aus": "Audiobook Guild accessible, Hardcover désactivé sans clé",
+ "Audiobook Guild nicht erreichbar: {0}": "Audiobook Guild inaccessible : {0}",
+ "Audiobook Guild und Hardcover erreichbar": "Audiobook Guild et Hardcover accessibles",
+ "Hardcover lehnt den Schlüssel ab: {0}": "Hardcover refuse la clé : {0}",
+ "Keine weiteren Kataloge eingeschaltet": "Aucun autre catalogue activé",
+ "Sucht Bände, die Audible nicht führt, bei Audiobook Guild, AudioSilo und (mit Schlüssel) Hardcover und nimmt sie als fehlend oder angekündigt auf. Mit Audible-Serie nur Bände nach dem letzten Audible-Band. Jede Serie einmal pro Woche, höchstens 150 pro Lauf.": "Cherche les tomes absents d'Audible sur Audiobook Guild, AudioSilo et (avec une clé) Hardcover et les ajoute comme manquants ou annoncés. Pour une série connue d'Audible, seulement les tomes après le dernier tome Audible. Chaque série une fois par semaine, 150 au plus par passage.",
+ "Weitere Kataloge prüfen": "Vérifier les autres catalogues",
+ "{0} Serien abgefragt, {1} Bände ergänzt": "{0} séries interrogées, {1} tomes ajoutés",
+ "{0} von {1} Serien abgefragt": "{0} séries sur {1} interrogées",
+ "Audiobook Guild drosselt gerade": "Audiobook Guild limite les requêtes en ce moment"
 }

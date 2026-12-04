@@ -1838,5 +1838,15 @@
  "Andere Sprache": "Other language",
  "Abgeschaltet": "Turned off",
  "In dieser Auswahl fehlt kein erschienener Band.": "No released book is missing in this selection.",
- "Im Bestand auf {{v0}}": "Owned in {{v0}}"
+ "Im Bestand auf {{v0}}": "Owned in {{v0}}",
+ " · Buch erscheint {{v0}}": " · book out {{v0}}",
+ " · Buch erschienen {{v0}}": " · book released {{v0}}",
+ "AudioSilo (offener Katalog)": "AudioSilo (open catalogue)",
+ "Audiobook Guild (nur Englisch)": "Audiobook Guild (English only)",
+ "Für Bände, die Audible nicht führt: Manche Verlage verkaufen neue Bände nur im eigenen Shop. ABW fragt diese Kataloge einmal pro Woche je Serie und nimmt fehlende Bände auf. Hardcover kennt auch E-Books und meldet so früh, dass ein Band kommt.": "For volumes Audible does not carry: some publishers sell new volumes only in their own shop. ABW checks these catalogues once a week per series and adds missing volumes. Hardcover also knows e-books and so signals early that a volume is coming.",
+ "Hardcover-API-Schlüssel": "Hardcover API key",
+ "Kostenlos unter hardcover.app › Account › API. Leer = Hardcover aus": "Free at hardcover.app › Account › API. Empty = Hardcover off",
+ "Nicht bei Audible, gefunden bei {{v0}}": "Not on Audible, found at {{v0}}",
+ "Weitere Kataloge": "More catalogues",
+ "bei {{v0}}": "at {{v0}}"
 }

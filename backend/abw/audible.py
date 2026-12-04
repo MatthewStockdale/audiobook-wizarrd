@@ -268,7 +268,8 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
                                           (ed["id"], ch["asin"], seq)), ch["asin"], ch["title"])
         if old:
             c.execute("UPDATE book SET asin=?, title=?, subtitle=?, author=?, narrator=?, sequence=?, seq=?, release_date=?,"
-                      " runtime_min=?, cover_url=?, audible_min=? WHERE id=?", (ch["asin"], *vals, ch["runtime_min"], old["id"]))
+                      " runtime_min=?, cover_url=?, audible_min=?, src=NULL, src_url=NULL, src_date=NULL WHERE id=?",
+                      (ch["asin"], *vals, ch["runtime_min"], old["id"]))
         else:
             c.execute("INSERT INTO book(edition_id, lang, asin, title, subtitle, author, narrator, sequence, seq,"
                       " release_date, runtime_min, cover_url, owned, audible_min) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
@@ -286,8 +287,9 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
                 if upcoming and owned_seqs:  # neu angekündigt in einer Serie, die du hast
                     notify.send("Neuer Band angekündigt", f"{ed['name']}, Band {ch['sequence']}: {ch['title']} ({when})", f"/serie/{ed['series_id']}", "calendar")
     busy = {r["book_id"] for r in c.execute("SELECT book_id FROM download WHERE state IN ('queued','downloading','arrived','verified','review','imported')")}
-    for b in c.execute("SELECT id, asin, wanted FROM book WHERE edition_id=? AND owned=0", (ed["id"],)).fetchall():
-        # Band mit laufendem Download bleibt, bis der Download fertig ist; von Hand gewünschte Bände bleiben immer
+    for b in c.execute("SELECT id, asin, wanted FROM book WHERE edition_id=? AND owned=0 AND src IS NULL", (ed["id"],)).fetchall():
+        # Band mit laufendem Download bleibt, bis der Download fertig ist; von Hand gewünschte Bände bleiben immer.
+        # Bände aus weiteren Katalogen (fallback.py) pflegt deren Abgleich
         if b["asin"] not in keep and b["id"] not in busy and not b["wanted"]:
             c.execute("DELETE FROM book WHERE id=?", (b["id"],))
 
