@@ -109,7 +109,7 @@ def sync(progress=lambda msg: None) -> str:
         nudge_waiting()
     except Exception:
         pass
-    return ", ".join(f"{k.upper()} {v} Bücher" for k, v in counts.items())
+    return "Bücher: " + ", ".join(f"{k.upper()} {v}" for k, v in counts.items())
 
 
 def cleanup(c) -> None:

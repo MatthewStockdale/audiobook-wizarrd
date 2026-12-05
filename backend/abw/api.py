@@ -579,6 +579,8 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
 def auth_state(request: Request):
     on = auth.enabled()
     u = me(request)
+    if u and u["role"] == "admin" and request.headers.get("x-abw-lang"):
+        notify.remember_lang(i18n.pick(request.headers.get("x-abw-lang")), i18n.pick_order(request.headers.get("x-abw-date")))
     return {"enabled": on, "authenticated": bool(u), "user": u["name"] if u else None, "role": u["role"] if u else None,
             "id": u["id"] if u else None, "langs": config.LANGS,
             **({**_display(u["id"]), "features": db.features(), "player_settings": _player_settings(u["id"]), "audible_sites": config.AUDIBLE_SITE} if u else {})}

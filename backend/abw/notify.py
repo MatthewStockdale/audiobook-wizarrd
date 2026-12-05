@@ -4,7 +4,7 @@ import logging
 
 import httpx
 
-from . import config, db
+from . import config, db, i18n
 
 log = logging.getLogger("abw.notify")
 
@@ -21,10 +21,21 @@ def any_configured() -> bool:
     return configured() or webhook_configured()
 
 
-def send(title: str, message: str, path: str = "", tags: str = "books", force: bool = False) -> bool:
-    """An alle eingerichteten Wege. True, wenn mindestens einer die Meldung angenommen hat."""
+def remember_lang(lang: str, order: str) -> None:
+    """Sprache der Oberfläche eines Administrators für die Meldungen merken."""
+    if lang in i18n.LANGS and order in i18n.ORDERS and (db.setting("notify_lang"), db.setting("notify_date")) != (lang, order):
+        db.set_setting("notify_lang", lang)
+        db.set_setting("notify_date", order)
+
+
+def send(title: str, message: str | list[str], path: str = "", tags: str = "books", force: bool = False) -> bool:
+    """An alle eingerichteten Wege, in der Sprache aus remember_lang. Eine Liste wird Zeile für Zeile übersetzt. True, wenn mindestens einer die Meldung angenommen hat."""
     if not force and db.setting("notify") != "1":
         return False
+    # ntfy und Webhook haben keine eigene Sprache: Sprache und Datumsformat, mit denen ein Administrator ABW zuletzt geöffnet hat
+    to, order = db.setting("notify_lang"), db.setting("notify_date")
+    title = i18n.tr(title, to, order)
+    message = "\n".join(i18n.tr(m, to, order) for m in ([message] if isinstance(message, str) else message))
     ok = False
     if configured():
         ok = _ntfy(title, message, path, tags) or ok

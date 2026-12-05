@@ -71,9 +71,15 @@ def fetch(guid: str) -> dict:
     if not hit:
         raise LookupError("Der Treffer ist nicht mehr im Zwischenspeicher. Bitte neu suchen.")
     raw = hit[1]
-    if (raw.get("magnetUrl") or "").startswith("magnet:"):
-        return {"magnet": raw["magnetUrl"]}
-    u = urlsplit(raw["downloadUrl"])
+    # Indexer nur mit Magnet-Links (The Pirate Bay): Prowlarr liefert kein downloadUrl, magnetUrl ist ein Link auf
+    # Prowlarr, der auf den Magnet-Link weiterleitet, und der Magnet-Link selbst steht in guid
+    for key in ("magnetUrl", "guid"):
+        if (raw.get(key) or "").startswith("magnet:"):
+            return {"magnet": raw[key]}
+    link = raw.get("downloadUrl") or raw.get("magnetUrl")
+    if not link:
+        raise ValueError("Der Treffer hat keinen Download-Link")
+    u = urlsplit(link)
     url = config.PROWLARR_URL + u.path + ("?" + u.query if u.query else "")
     r = httpx.get(url, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}, timeout=90, follow_redirects=False)
     if r.status_code in (301, 302, 303, 307, 308):

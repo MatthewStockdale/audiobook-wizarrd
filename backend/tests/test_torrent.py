@@ -1,5 +1,7 @@
 import hashlib
 
+import pytest
+
 from abw import db, torrent
 
 INFO = b"d6:lengthi12e4:name8:book.m4b12:piece lengthi16384e6:pieces20:" + b"x" * 20 + b"e"
@@ -85,3 +87,31 @@ def test_abb_sucht_auch_den_seriennamen():
     q = usenet.abb_queries({"title": "A Healer's Gift", "author": "Tao Wong", "series": "Adventures on Brad", "sequence": "1"})
     assert len(q) == 3 and "Adventures on Brad" in q[:2]
     assert usenet.abb_queries({"title": "Dune", "author": "Frank Herbert", "series": "", "sequence": ""}) == ["Frank Herbert Dune", "Dune"]
+
+
+def test_magnet_nur_im_guid(monkeypatch):
+    """Indexer nur mit Magnet-Links: kein downloadUrl, magnetUrl zeigt auf Prowlarr, der Magnet-Link steht in guid."""
+    magnet = "magnet:?xt=urn:btih:" + "a" * 40
+    torrent._releases[magnet] = (0, {"guid": magnet, "magnetUrl": "http://prowlarr:9696/1/download?link=x"})
+    assert torrent.fetch(magnet) == {"magnet": magnet}
+
+
+def test_weiterleitung_ueber_magnet_url_ohne_download_url(monkeypatch):
+    from abw import config
+    magnet = "magnet:?xt=urn:btih:" + "b" * 40
+    torrent._releases["g1"] = (0, {"guid": "g1", "magnetUrl": "http://prowlarr:9696/1/download?link=y"})
+    monkeypatch.setattr(config, "PROWLARR_URL", "http://prowlarr:9696")
+    monkeypatch.setattr(config, "secret", lambda n: "k")
+    asked = []
+
+    class R:
+        status_code, headers = 302, {"location": magnet}
+    monkeypatch.setattr(torrent.httpx, "get", lambda url, **kw: asked.append(url) or R())
+    assert torrent.fetch("g1") == {"magnet": magnet}
+    assert asked == ["http://prowlarr:9696/1/download?link=y"]
+
+
+def test_treffer_ohne_link():
+    torrent._releases["g2"] = (0, {"guid": "g2"})
+    with pytest.raises(ValueError):
+        torrent.fetch("g2")

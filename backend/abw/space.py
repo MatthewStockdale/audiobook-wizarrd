@@ -57,5 +57,5 @@ def check() -> None:
     if _warned.get("day") != today:
         _warned["day"] = today
         from . import notify
-        notify.send("Wenig Speicherplatz", f"Neue Downloads pausiert. {text}", "/aufgaben", "warning")
+        notify.send("Wenig Speicherplatz", ["Neue Downloads pausiert.", *msgs], "/aufgaben", "warning")
     raise ValueError(f"Zu wenig Speicherplatz, neue Downloads warten: {text}")

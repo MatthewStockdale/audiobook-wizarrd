@@ -93,3 +93,39 @@ def test_send_geht_auch_nur_an_webhook(monkeypatch):
     assert calls[0][1]["embeds"][0]["title"] == "Neu im Bestand"
     db.set_setting("notify", "0")
     assert notify.send("x", "y") is False and len(calls) == 1
+
+
+def test_webhook_in_der_sprache_des_administrators(monkeypatch):
+    from abw import config
+    db.init()
+    db.set_setting("notify", "1")
+    monkeypatch.setattr(config, "NTFY_URL", "")
+    monkeypatch.setattr(config, "secret", lambda n: "https://discord.com/api/webhooks/1/x" if n == "WEBHOOK_URL" else "")
+    calls = []
+
+    class R:
+        status_code = 204
+    monkeypatch.setattr(notify.httpx, "post", lambda url, json, timeout: calls.append(json) or R())
+    try:
+        notify.remember_lang("en", "mdy")
+        notify.send("Neuer Band angekündigt", "Serie, Band 5: Titel (erscheint am 03.02.2027)")
+        notify.send("Wenig Speicherplatz", ["Neue Downloads pausiert.", "/a: 5 GB frei (Grenze 20 GB)", "/b: 3,5 GB frei (Grenze 20 GB)"])
+        assert calls[0]["embeds"][0]["title"] == "New volume announced"
+        assert calls[0]["embeds"][0]["description"] == "Serie, volume 5: Titel (out on 02/03/2027)"
+        assert calls[1]["embeds"][0]["description"] == "New downloads paused.\n/a: 5 GB free (limit 20 GB)\n/b: 3.5 GB free (limit 20 GB)"
+    finally:
+        notify.remember_lang("de", "dmy")
+        db.set_setting("notify", "0")
+    notify.send("Neu im Bestand", "Buch", force=True)
+    assert calls[-1]["embeds"][0]["title"] == "Neu im Bestand"
+
+
+def test_sprache_aus_der_oberflaeche_des_administrators():
+    from fastapi.testclient import TestClient
+    from abw import api
+    db.init()
+    TestClient(api.app).get("/api/auth/state", headers={"X-ABW-Lang": "fr", "X-ABW-Date": "ymd"})
+    try:
+        assert (db.setting("notify_lang"), db.setting("notify_date")) == ("fr", "ymd")
+    finally:
+        notify.remember_lang("de", "dmy")

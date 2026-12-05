@@ -892,5 +892,17 @@
  "Weitere Kataloge prüfen": "Check further catalogues",
  "{0} Serien abgefragt, {1} Bände ergänzt": "{0} series checked, {1} volumes added",
  "{0} von {1} Serien abgefragt": "{0} of {1} series checked",
- "Audiobook Guild drosselt gerade": "Audiobook Guild is throttling right now"
+ "Audiobook Guild drosselt gerade": "Audiobook Guild is throttling right now",
+ "Bücher: {0}": "Books: {0}",
+ "Hörfortschritt von {0} Konto gelesen, {1} Serien und Autoren neu markiert": "Listening progress of {0} account read, {1} series and authors newly marked",
+ "Hörfortschritt von {0} Konten gelesen, {1} Serien und Autoren neu markiert": "Listening progress of {0} accounts read, {1} series and authors newly marked",
+ "Hörfortschritt von {0} Konto gelesen, {1} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Listening progress of {0} account read, {1} linked accounts disabled or deleted in Audiobookshelf",
+ "Hörfortschritt von {0} Konten gelesen, {1} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Listening progress of {0} accounts read, {1} linked accounts disabled or deleted in Audiobookshelf",
+ "Hörfortschritt von {0} Konto gelesen, {1} Serien und Autoren neu markiert, {2} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Listening progress of {0} account read, {1} series and authors newly marked, {2} linked accounts disabled or deleted in Audiobookshelf",
+ "Hörfortschritt von {0} Konten gelesen, {1} Serien und Autoren neu markiert, {2} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Listening progress of {0} accounts read, {1} series and authors newly marked, {2} linked accounts disabled or deleted in Audiobookshelf",
+ "Der Treffer hat keinen Download-Link": "The result has no download link",
+ "{0} (Einzelbuch)": "{0} (standalone)",
+ "{0}: {1} GB frei (Grenze {2} GB)": "{0}: {1} GB free (limit {2} GB)",
+ "Sammelband Band {0}–{1} liess sich nicht sicher aufteilen: {2}": "Omnibus volumes {0}–{1} could not be split safely: {2}",
+ "Neue Downloads pausiert.": "New downloads paused."
 }

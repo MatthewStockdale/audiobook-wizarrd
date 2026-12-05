@@ -888,5 +888,17 @@
  "Weitere Kataloge prüfen": "Vérifier les autres catalogues",
  "{0} Serien abgefragt, {1} Bände ergänzt": "{0} séries interrogées, {1} tomes ajoutés",
  "{0} von {1} Serien abgefragt": "{0} séries sur {1} interrogées",
- "Audiobook Guild drosselt gerade": "Audiobook Guild limite les requêtes en ce moment"
+ "Audiobook Guild drosselt gerade": "Audiobook Guild limite les requêtes en ce moment",
+ "Bücher: {0}": "Livres : {0}",
+ "Hörfortschritt von {0} Konto gelesen, {1} Serien und Autoren neu markiert": "Progression d'écoute lue pour {0} compte, {1} séries et auteurs nouvellement marqués",
+ "Hörfortschritt von {0} Konten gelesen, {1} Serien und Autoren neu markiert": "Progression d'écoute lue pour {0} comptes, {1} séries et auteurs nouvellement marqués",
+ "Hörfortschritt von {0} Konto gelesen, {1} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Progression d'écoute lue pour {0} compte, {1} comptes associés désactivés ou supprimés dans Audiobookshelf",
+ "Hörfortschritt von {0} Konten gelesen, {1} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Progression d'écoute lue pour {0} comptes, {1} comptes associés désactivés ou supprimés dans Audiobookshelf",
+ "Hörfortschritt von {0} Konto gelesen, {1} Serien und Autoren neu markiert, {2} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Progression d'écoute lue pour {0} compte, {1} séries et auteurs nouvellement marqués, {2} comptes associés désactivés ou supprimés dans Audiobookshelf",
+ "Hörfortschritt von {0} Konten gelesen, {1} Serien und Autoren neu markiert, {2} verknüpfte Konten in Audiobookshelf gesperrt oder gelöscht": "Progression d'écoute lue pour {0} comptes, {1} séries et auteurs nouvellement marqués, {2} comptes associés désactivés ou supprimés dans Audiobookshelf",
+ "Der Treffer hat keinen Download-Link": "Le résultat n'a pas de lien de téléchargement",
+ "{0} (Einzelbuch)": "{0} (livre isolé)",
+ "{0}: {1} GB frei (Grenze {2} GB)": "{0} : {1} Go libres (limite {2} Go)",
+ "Sammelband Band {0}–{1} liess sich nicht sicher aufteilen: {2}": "Le recueil des tomes {0} à {1} n'a pas pu être découpé de façon sûre : {2}",
+ "Neue Downloads pausiert.": "Nouveaux téléchargements en pause."
 }

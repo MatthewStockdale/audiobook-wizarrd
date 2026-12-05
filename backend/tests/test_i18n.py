@@ -207,3 +207,13 @@ def test_franzoesisch_mit_englisch_als_rueckfall(monkeypatch):
     assert i18n.tr("4,5 Sterne", "fr") == "4,5 étoiles"  # Dezimalkomma bleibt
     assert i18n.tr("Neuer Band erscheint am 01.02.2027", "fr", "dmy").endswith("01/02/2027")
     assert i18n.needed("fr", "dmy")
+
+
+def test_aufgabenergebnisse_ganz_uebersetzt():
+    assert i18n.tr("Bücher: EN 123, DE 456", "en") == "Books: EN 123, DE 456"
+    assert i18n.tr("Hörfortschritt von 1 Konto gelesen, 12 Serien und Autoren neu markiert", "en") \
+        == "Listening progress of 1 account read, 12 series and authors newly marked"
+    assert i18n.tr("Hörfortschritt von 2 Konten gelesen, 12 Serien und Autoren neu markiert, 1 verknüpfte Konten in Audiobookshelf "
+                   "gesperrt oder gelöscht", "en") \
+        == "Listening progress of 2 accounts read, 12 series and authors newly marked, 1 linked accounts disabled or deleted in Audiobookshelf"
+    assert i18n.tr("Der Weg der Könige (Einzelbuch)", "fr") == "Der Weg der Könige (livre isolé)"
