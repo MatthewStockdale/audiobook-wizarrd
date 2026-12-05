@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, player, plugins, push, ratings, readalong, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, notifications, notify, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -1596,6 +1596,37 @@ def manual_hide(body: ManualHide):
 @app.get("/api/asin")
 def asin_overview():
     return asinmatch.overview()
+
+
+@app.get("/api/folders/check")
+def folders_check():
+    return restructure.overview()
+
+
+class FolderMoves(BaseModel):
+    book_ids: list[int]
+
+
+@app.post("/api/folders/check/move")
+def folders_move(body: FolderMoves):
+    try:
+        if len(body.book_ids) == 1:
+            return restructure.move(body.book_ids[0])
+        return restructure.move_many(body.book_ids)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except (ValueError, OSError, httpx.HTTPError) as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.post("/api/folders/check/undo/{move_id}")
+def folders_undo(move_id: int):
+    try:
+        return restructure.undo(move_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except (ValueError, OSError, httpx.HTTPError) as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.post("/api/asin/{book_id}/{action}")

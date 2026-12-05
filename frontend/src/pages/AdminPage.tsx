@@ -7,6 +7,7 @@ import { CleanupPanel } from '../Cleanup'
 import { ConvertPanel } from '../Convert'
 import { UpgradePanel } from '../Upgrade'
 import { AsinPanel } from '../Asin'
+import { FolderCheckPanel } from '../FolderCheck'
 import { FeatureHint } from '../Features'
 import { locale, t } from '../i18n'
 
@@ -388,11 +389,12 @@ export function AdminOverviewPage() {
   )
 }
 
-/** Verwaltung › Werkzeuge: ASIN-Abgleich, Upgrade-Liste, Umwandlung und Kapitel, Aufräumen. */
+/** Verwaltung › Werkzeuge: ASIN-Abgleich, Ordnerstruktur, Upgrade-Liste, Umwandlung und Kapitel, Aufräumen. */
 export function ToolsPage() {
   return (
     <Page title={t('Werkzeuge')} subtitle={t('Listen und Handgriffe zu den Aufgaben der Automatik')}>
       <Section title={t('ASIN-Abgleich')} hint={t('Ausgaben, die besser passen als die eingetragene')}><AsinPanel /></Section>
+      <Section title={t('Ordnerstruktur')} hint={t('Bücher, die nicht nach dem eingestellten Schema liegen')}><FolderCheckPanel /></Section>
       <Section title={t('Qualitäts-Upgrade')}><UpgradePanel /></Section>
       <Section title={t('Umwandlung und Kapitel')}><ConvertPanel /></Section>
       <Section title={t('Aufräumen')} hint={t('Download-Reste von Usenet und AudioBookBay')}><CleanupPanel /></Section>

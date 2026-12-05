@@ -1848,5 +1848,21 @@
  "Kostenlos unter hardcover.app › Account › API. Leer = Hardcover aus": "Free at hardcover.app › Account › API. Empty = Hardcover off",
  "Nicht bei Audible, gefunden bei {{v0}}": "Not on Audible, found at {{v0}}",
  "Weitere Kataloge": "More catalogues",
- "bei {{v0}}": "at {{v0}}"
+ "bei {{v0}}": "at {{v0}}",
+ "Audiobookshelf hatte den Ort noch nicht gemeldet": "Audiobookshelf had not yet reported the new location",
+ "Buchordner": "Book folder",
+ "Bücher, die nicht nach dem eingestellten Schema liegen": "Books not filed according to your folder scheme",
+ "Das Buch käme in einen anderen Ordner für Serie oder Autor. Das folgt den Angaben in ABW; bitte zuerst prüfen, ob die Serie stimmt.": "The book would move to a different series or author folder. This follows the data in ABW; please check first that the series is right.",
+ "Die ersten {{v0}} verschieben": "Move the first {{v0}}",
+ "Diese Bücher lassen sich nicht mit einem Klick verschieben.": "These books cannot be moved with one click.",
+ "Mit Hindernis": "Blocked",
+ "Nach Schema: {{v0}} von {{v1}} Büchern": "Following the scheme: {{v0}} of {{v1}} books",
+ "Nur der Ordner des Buchs heisst anders als nach dem Schema.": "Only the book's own folder is named differently from the scheme.",
+ "Serie oder Autor": "Series or author",
+ "Verschieben": "Move",
+ "Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Schema unter Einstellungen › Ordner.": "Moving renames the folder on the same drive: Audiobookshelf keeps the book with its progress, bookmarks and collections, and hardlinks stay intact. Set the scheme under Settings › Folders.",
+ "Verschoben": "Moved",
+ "Von ABW verschobene Buchordner. «Zurück» stellt den alten Ort wieder her.": "Book folders moved by ABW. «Undo» restores the old location.",
+ "wird zu": "becomes",
+ "{{v0}} Buchordner jetzt verschieben?": "Move {{v0}} book folders now?"
 }

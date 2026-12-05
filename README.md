@@ -199,6 +199,8 @@ Audiobookshelf account, so other clients keep working side by side.
   hard-linked, the download stays untouched
 - **Your folder structure**: `Series/Book X - Title`, `Author/Series/Book X - Title`, Libation's `Title [ASIN]` or your own scheme with placeholders, with a live preview
   and the book is matched with Audible by ASIN
+- **Re-file your existing library**: Management › Tools lists every book that is not filed by your scheme, old → new, and moves it
+  with one click (a rename on the same drive: Audiobookshelf keeps the item with progress, bookmarks and collections, hardlinks stay); every move can be undone
 - **Better editions replace worse ones** automatically; old files go to a **trash folder**, nothing is deleted without a button press
 - **Quality upgrade:** lists books with weak audio (bitrate below a threshold you set) or shorter than on Audible, and searches for a
   better edition – by hand or automatically, three books an hour. A new copy only replaces the old one after the arrival check finds

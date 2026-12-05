@@ -116,9 +116,10 @@ def source_dir(download: dict) -> Path:
     return source_root(download["source"]) / download["marker"]
 
 
-def target_rel(book: dict) -> tuple[str, str]:
+def target_rel(book: dict, fit_existing: bool = True) -> tuple[str, str]:
     """Ordner und Buchordner, in dem ein Band landet (relativ zur Bibliothek), nach dem eingestellten Schema.
-    Liegen von der Serie (bei Einzelbüchern: vom Autor) schon Bücher in einem gemeinsamen Ordner, kommt das neue dazu."""
+    Liegen von der Serie (bei Einzelbüchern: vom Autor) schon Bücher in einem gemeinsamen Ordner, kommt das neue dazu;
+    fit_existing=False liefert den Ort allein nach dem Schema (Prüfung der Ordnerstruktur)."""
     c = db.conn()
     from . import abs as abs_mod
     author = abs_mod.primary_author(book.get("author"))
@@ -130,7 +131,7 @@ def target_rel(book: dict) -> tuple[str, str]:
         head, tail = folders.split(config.FOLDER_SERIES, vals)
         siblings = [r["rel_path"] for r in c.execute(
             "SELECT rel_path FROM book WHERE edition_id=? AND owned=1 AND rel_path IS NOT NULL", (book["edition_id"],))]
-        roots = Counter(_group_root(p, config.FOLDER_SERIES) for p in siblings if "/" in p)
+        roots = Counter(_group_root(p, config.FOLDER_SERIES) for p in siblings if "/" in p and fit_existing)
         series_dir = str(Path(roots.most_common(1)[0][0] if roots else "/".join(head), *tail[:-1]))
         name = tail[-1]
         # Mehrere Sprecher-Fassungen derselben Sprache: Sprecher im Ordnernamen, sonst stossen sie zusammen oder sind
@@ -147,7 +148,7 @@ def target_rel(book: dict) -> tuple[str, str]:
     head, tail = folders.split(config.FOLDER_SINGLE, vals)
     same = [r["rel_path"] for r in c.execute("SELECT rel_path, author FROM book WHERE edition_id IS NULL AND owned=1 AND lang=? AND rel_path LIKE '%/%'", (book["lang"],))
             if db.norm(abs_mod.primary_author(r["author"])) == db.norm(author)]
-    roots = Counter(_group_root(p, config.FOLDER_SINGLE) for p in same)
+    roots = Counter(_group_root(p, config.FOLDER_SINGLE) for p in same if fit_existing)
     return str(Path(roots.most_common(1)[0][0] if roots else "/".join(head), *tail[:-1])), tail[-1]
 
 

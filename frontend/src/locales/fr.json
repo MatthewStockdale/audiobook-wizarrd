@@ -1693,5 +1693,21 @@
  "Kostenlos unter hardcover.app › Account › API. Leer = Hardcover aus": "Gratuite sur hardcover.app › Account › API. Vide = Hardcover désactivé",
  "Nicht bei Audible, gefunden bei {{v0}}": "Absent d’Audible, trouvé sur {{v0}}",
  "Weitere Kataloge": "Autres catalogues",
- "bei {{v0}}": "sur {{v0}}"
+ "bei {{v0}}": "sur {{v0}}",
+ "Audiobookshelf hatte den Ort noch nicht gemeldet": "Audiobookshelf n'avait pas encore signalé le nouvel emplacement",
+ "Buchordner": "Dossier du livre",
+ "Bücher, die nicht nach dem eingestellten Schema liegen": "Livres qui ne suivent pas le schéma de dossiers choisi",
+ "Das Buch käme in einen anderen Ordner für Serie oder Autor. Das folgt den Angaben in ABW; bitte zuerst prüfen, ob die Serie stimmt.": "Le livre irait dans un autre dossier de série ou d'auteur. Cela suit les données d'ABW ; vérifiez d'abord que la série est correcte.",
+ "Die ersten {{v0}} verschieben": "Déplacer les {{v0}} premiers",
+ "Diese Bücher lassen sich nicht mit einem Klick verschieben.": "Ces livres ne peuvent pas être déplacés en un clic.",
+ "Mit Hindernis": "Bloqués",
+ "Nach Schema: {{v0}} von {{v1}} Büchern": "Conformes au schéma : {{v0}} livres sur {{v1}}",
+ "Nur der Ordner des Buchs heisst anders als nach dem Schema.": "Seul le dossier du livre porte un autre nom que celui du schéma.",
+ "Serie oder Autor": "Série ou auteur",
+ "Verschieben": "Déplacer",
+ "Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Schema unter Einstellungen › Ordner.": "Le déplacement renomme le dossier sur le même disque : Audiobookshelf garde le livre avec sa progression, ses signets et ses collections, et les liens physiques restent intacts. Schéma sous Paramètres › Dossiers.",
+ "Verschoben": "Déplacés",
+ "Von ABW verschobene Buchordner. «Zurück» stellt den alten Ort wieder her.": "Dossiers de livres déplacés par ABW. « Annuler » rétablit l'ancien emplacement.",
+ "wird zu": "devient",
+ "{{v0}} Buchordner jetzt verschieben?": "Déplacer {{v0}} dossiers de livres maintenant ?"
 }

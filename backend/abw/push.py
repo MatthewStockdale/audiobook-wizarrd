@@ -95,9 +95,11 @@ def inbox(token: str) -> list[dict] | None:
     if not c.execute("SELECT 1 FROM push_sub WHERE endpoint=?", (endpoint,)).fetchone():
         return None
     rows = c.execute("SELECT id, payload FROM push_inbox WHERE endpoint=? ORDER BY id", (endpoint,)).fetchall()
+    # Erst das Gerät als erreichbar vermerken, dann den Briefkasten leeren: scheitert ein Schreibzugriff (Datenbank
+    # gesperrt), bleiben die Meldungen liegen und kommen beim nächsten Abholen
+    c.execute("UPDATE push_sub SET last_ok=?, fails=0 WHERE endpoint=?", (_now(), endpoint))
     if rows:
         c.execute("DELETE FROM push_inbox WHERE endpoint=? AND id<=?", (endpoint, rows[-1]["id"]))
-    c.execute("UPDATE push_sub SET last_ok=?, fails=0 WHERE endpoint=?", (_now(), endpoint))
     return [{"id": r["id"], **json.loads(r["payload"])} for r in rows]
 
 

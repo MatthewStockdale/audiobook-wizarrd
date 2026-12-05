@@ -107,6 +107,17 @@ def _surnames(author: str | None) -> set[str]:
     return {w[-1]} if w and name != "Unbekannt" else set()
 
 
+def _all_surnames(author: str | None) -> set[str]:
+    """Nachnamen aller genannten Autoren ohne Rollenangabe. Audiobookshelf nennt Übersetzer oft ohne Rolle und vor dem
+    Autor («Wolf-Dietrich Fruck, Agatha Christie»); für den Abgleich mit einem EPUB zählt jeder davon."""
+    from . import abs as abs_mod
+    out = _surnames(author)
+    for part in (author or "").split(","):
+        if part.strip() and not abs_mod.ROLE.search(part):
+            out |= _surnames(part)
+    return out
+
+
 def _other_volume(book: dict, siblings: list[str], have: set[str]) -> str | None:
     """Nennt der Text den Titel eines anderen Bandes der Serie?"""
     own = _head(book["title"], book.get("series"))
@@ -158,7 +169,7 @@ def score(book: dict, hit: dict, siblings: list[str] = ()) -> dict:
     if not together:
         pts -= 30
         add(-30, "Die Titelwörter stehen nicht beieinander")
-    author_ok = bool(_surnames(book.get("author")) & have)
+    author_ok = bool(_all_surnames(book.get("author")) & have)
     if author_ok:
         pts += 25
         add(25, "Autor passt")
@@ -455,7 +466,7 @@ def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = Tr
     if lang and lang not in (want, "un") and lang.isalpha():
         return f"Das EPUB ist in einer anderen Sprache ({meta['language']})"
     names = set(scoring.words(" ".join(meta["authors"])))
-    sur = _surnames(book.get("author"))
+    sur = _all_surnames(book.get("author"))
     if names and sur and not sur & names:
         return f"Das EPUB nennt einen anderen Autor ({', '.join(meta['authors'])[:80]})"
     if not names:
@@ -514,7 +525,7 @@ def fits_elsewhere(meta: dict, exclude: int) -> dict | None:
     for r in db.conn().execute("SELECT b.id, b.title, b.author, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id"
                                " WHERE b.owned=1 AND COALESCE(b.epub,0)=0 AND b.rel_path IS NOT NULL AND b.lang=? AND b.id<>?", (lang, exclude)).fetchall():
         head = _head(r["title"], r["series"])
-        if not head or not head <= have or not _surnames(r["author"]) & names:
+        if not head or not head <= have or not _all_surnames(r["author"]) & names:
             continue
         book, siblings = search_mod.book_ctx(r["id"])
         if mismatch(book, meta, siblings, seq_ok=False) is None and blocker(book) is None:

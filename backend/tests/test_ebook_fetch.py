@@ -62,6 +62,11 @@ def test_pruefung_des_inhalts(tmp_path):
     assert "keinen Autor" in ebook.mismatch(marauder, {"title": "Conan The Marauder", "authors": [], "language": "en"}, [])
     assert ebook.mismatch(marauder, {"title": "Marauder (The Tower Series Book 8)", "authors": [], "language": "en"}, []) is None
     assert ebook.mismatch(BOOK, {**ok, "authors": []}, SIBLINGS) is None
+    # Übersetzer ohne Rolle vor dem Autor («Das unvollendete Bildnis», 24.11.): jeder genannte Name zählt
+    bildnis = {"id": 3, "lang": "de", "title": "Das unvollendete Bildnis", "author": "Wolf-Dietrich Fruck, Agatha Christie",
+               "series": "Hercule Poirot", "sequence": "3"}
+    assert ebook.mismatch(bildnis, {"title": "Das unvollendete Bildnis", "authors": ["Christie, Agatha"], "language": "de"}, []) is None
+    assert "Autor" in ebook.mismatch(bildnis, {"title": "Das unvollendete Bildnis", "authors": ["Jemand Anders"], "language": "de"}, [])
     (tmp_path / "kaputt.epub").write_bytes(b"kein zip")
     with pytest.raises(ValueError):
         ebook.read_meta(tmp_path / "kaputt.epub")

@@ -194,6 +194,10 @@ CREATE TABLE IF NOT EXISTS asin_check (  -- ASIN-Abgleich: Ergebnis je Buch; asi
     book_id INTEGER PRIMARY KEY, asin TEXT, state TEXT NOT NULL, best TEXT, best_title TEXT, best_min INTEGER, asin_min INTEGER,
     best_why TEXT, asin_why TEXT, checked_at TEXT NOT NULL, applied_at TEXT, prev_asin TEXT
 );
+CREATE TABLE IF NOT EXISTS folder_move (  -- Ordnerstruktur: verschobene Buchordner, zum Zurücknehmen
+    id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL, old_rel TEXT NOT NULL, new_rel TEXT NOT NULL, moved_at TEXT NOT NULL,
+    abs_ok INTEGER NOT NULL DEFAULT 0, undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );

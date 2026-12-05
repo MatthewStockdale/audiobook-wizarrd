@@ -47,6 +47,23 @@ def test_zustellen_und_abholen(c):
     assert push.inbox(TOKEN) == []  # einmal abgeholt, dann weg
 
 
+def test_gesperrte_datenbank_verliert_keine_meldung(c, monkeypatch):
+    push.subscribe_app(1, TOKEN, "Android")
+    push.deliver(1, [msg(1)])
+    real = db.conn()
+
+    class Locked:  # Schreibzugriff auf push_sub scheitert wie bei «database is locked»
+        def execute(self, sql, *a):
+            if sql.startswith("UPDATE push_sub"):
+                raise db.sqlite3.OperationalError("database is locked")
+            return real.execute(sql, *a)
+    monkeypatch.setattr(db, "conn", lambda: Locked())
+    with pytest.raises(db.sqlite3.OperationalError):
+        push.inbox(TOKEN)
+    monkeypatch.undo()
+    assert [m["body"] for m in push.inbox(TOKEN)] == ["Band 1"]  # beim nächsten Abholen noch da
+
+
 def test_abmelden_leert_briefkasten(c):
     push.subscribe_app(1, TOKEN)
     push.deliver(1, [msg()])
