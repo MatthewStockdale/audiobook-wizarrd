@@ -245,7 +245,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
   }
   const unlink = async () => {
     const text = e.extra
-      ? t('Die Fassung «{{v0}}» ist hier nicht richtig zugeordnet? Sie wird gelöst und nicht wieder automatisch zugeordnet. Bücher werden dabei nicht verändert.', { v0: e.variant })
+      ? t('Die Fassung «{{v0}}» ist hier nicht richtig zugeordnet? Sie wird gelöst und nicht wieder automatisch zugeordnet. Bücher werden dabei nicht verändert.', { v0: t(e.variant ?? '') })
       : t('Die Fassung «{{v0}}» von dieser Serie trennen? Bücher werden dabei nicht verändert.', { v0: e.name })
     if (!await ask(text, t('Trennen'))) return
     await api(`/series/${sid}/unlink/${e.id}`, { method: 'POST' }); onChange()
@@ -254,7 +254,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
     <section className="mt-8">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <LangTag lang={e.lang} />
-        <h2 className="text-lg font-semibold">{e.variant ? t('{{v0}} · {{v1}}', { v0: langName(e.lang), v1: e.variant }) : e.name}</h2>
+        <h2 className="text-lg font-semibold">{e.variant ? t('{{v0}} · {{v1}}', { v0: langName(e.lang), v1: t(e.variant) }) : e.name}</h2>
         {e.variant && <span className="text-sm text-faint" title={t('Serie in Audiobookshelf')}>{e.name}</span>}
         <span className="tabular text-sm text-muted">
           {e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('vorhanden')}{e.upcoming ? t(', {{v0}} angekündigt', { v0: e.upcoming }) : ''}
@@ -402,7 +402,7 @@ export default function SeriesDetailPage() {
             </div>
             <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
               {s.editions.map(e => (
-                <div key={e.id}><dt className="text-faint">{langName(e.lang)}{e.variant ? t(' · {{v0}}', { v0: e.variant }) : ''}</dt><dd className="tabular font-semibold">{e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('Bänden')}</dd></div>
+                <div key={e.id}><dt className="text-faint">{langName(e.lang)}{e.variant ? t(' · {{v0}}', { v0: t(e.variant) }) : ''}</dt><dd className="tabular font-semibold">{e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('Bänden')}</dd></div>
               ))}
               <div><dt className="text-faint">{t('Laufzeit im Bestand')}</dt><dd className="tabular font-semibold">{s.hours} {t('Stunden')}{s.hours_editions && s.hours_editions > 1 ? <span className="font-normal text-muted"> {t('(Mittel aus')}{' '}{s.hours_editions} {t('Fassungen)')}</span> : null}</dd></div>
               <div><dt className="text-faint">{t('Gehört')}</dt><dd className="tabular font-semibold">{s.listened} {t('von')}{' '}{s.owned}</dd></div>

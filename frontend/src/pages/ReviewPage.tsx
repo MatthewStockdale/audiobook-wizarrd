@@ -68,7 +68,7 @@ function Head({ d }: { d: Dl }) {
       </p>
       <h3 className="mt-0.5 font-[family-name:var(--font-sans)] text-base font-semibold leading-snug tracking-normal">{d.book_title}</h3>
       <p className="mt-1 break-words text-xs text-muted">{d.release_title}</p>
-      <p className="tabular mt-1 text-xs text-faint">{d.indexer} · {d.score ?? '–'} {t('Punkte ·')}{' '}{d.picked_by ? t('von KI ({{v0}})', { v0: d.picked_by }) : d.auto ? 'automatisch' : t('von Hand')} {t('gestartet')}{' '}{fmtDateTime(d.created)}</p>
+      <p className="tabular mt-1 text-xs text-faint">{d.indexer} · {d.score ?? '–'} {t('Punkte ·')}{' '}{d.picked_by ? t('von KI ({{v0}})', { v0: d.picked_by }) : d.auto ? t('automatisch') : t('von Hand')} {t('gestartet')}{' '}{fmtDateTime(d.created)}</p>
     </div>
   )
 }

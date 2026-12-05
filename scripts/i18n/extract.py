@@ -111,6 +111,15 @@ def variants(node) -> list[str]:
     return out
 
 
+def branches(node) -> list:
+    """Jeder mögliche Text eines Ausdrucks: «a if x else b if y else c» und «a or b» ergeben a, b und c."""
+    if isinstance(node, ast.IfExp):
+        return branches(node.body) + branches(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return [x for v in node.values for x in branches(v)]
+    return [node]
+
+
 def ui_text(s: str | None) -> bool:
     return (wanted(s) and " " in s.strip() or s in WORDS) \
         and (bool(GERMAN.search(s or "")) or any(w.lower() in LEARNED for w in _word.findall(s or ""))) \
@@ -143,11 +152,7 @@ for f in (repo / "backend/abw").glob("*.py"):
             if isinstance(node.value, ast.Dict):  # Meldungstabellen wie NO_SERIES = {"single": "…"}
                 cands += node.value.values
         for c in cands:
-            if isinstance(c, ast.IfExp):
-                c2 = [c.body, c.orelse]
-            else:
-                c2 = [c]
-            for x in c2:
+            for x in branches(c):
                 for s in variants(x):
                     if s and ui_text(s):
                         py.add(s)

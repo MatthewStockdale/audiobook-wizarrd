@@ -1250,7 +1250,7 @@
  "von dir gehörten Serien und Büchern vorschlägt. Je mehr Bände du von einer Serie gehört hast, desto stärker zählt sie; ganz gehörte und gut bewertete Serien zählen am meisten, abgebrochene und schlecht bewertete drücken Ähnliches nach unten. Dazu kommen Unterarten wie LitRPG oder Isekai, was andere hier mit ähnlichem Geschmack gehört haben, bekannte Autoren und Sprecher, längere Serien und die Audible-Bewertung.": "It suggests series and books based on what you’ve listened to. The more volumes you’ve listened to in a series, the more weight it carries; series you’ve listened to in full and given high ratings count for the most, whilst those you’ve abandoned or given low ratings push similar titles down the list. On top of this, there are sub-genres such as LitRPG or Isekai, what others with similar tastes have listened to, well-known authors and narrators, longer series and the Audible rating.",
  "von {{v0}}": "from {{v0}}",
  "von ↓ / an →": "from ↓ / to →",
- "vor {{n}} h": "before {{n}} h",
+ "vor {{n}} h": "{{n}} h ago",
  "vor {{n}} min": "{{n}} minutes ago",
  "vor {{n}} s": "{{n}} s ago",
  "vor {{v0}} Jahren": "{{v0}} years ago",
@@ -1864,5 +1864,8 @@
  "Verschoben": "Moved",
  "Von ABW verschobene Buchordner. «Zurück» stellt den alten Ort wieder her.": "Book folders moved by ABW. «Undo» restores the old location.",
  "wird zu": "becomes",
- "{{v0}} Buchordner jetzt verschieben?": "Move {{v0}} book folders now?"
+ "{{v0}} Buchordner jetzt verschieben?": "Move {{v0}} book folders now?",
+ "Hörspiel": "Radio drama",
+ "BBC-Hörspiel": "BBC radio drama",
+ "Gekürzt": "Abridged"
 }

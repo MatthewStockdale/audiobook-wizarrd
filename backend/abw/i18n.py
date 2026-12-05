@@ -5,6 +5,7 @@ Die Oberfläche schickt ihre Sprache im Header X-ABW-Lang; ohne diesen Header gi
 ohne beide bleibt es Deutsch."""
 import json
 import re
+import threading
 from contextvars import ContextVar
 from datetime import date
 from functools import lru_cache
@@ -18,17 +19,17 @@ TIME_FORMATS = ("auto", "24", "12")
 ORDERS = ("dmy", "mdy", "ymd")
 LANGS = ("de", "en", "fr")
 _DIR = Path(__file__).with_name("locales")
-_FILE = _DIR / "en.json"
-# Englisch: genaue Treffer und Vorlagen. Französisch steht in eigenen Tabellen (_fr_exact, _fr_patterns).
-_exact: dict[str, str] = {}
-_patterns: list[tuple[re.Pattern, str]] = []
-_fr_exact: dict[str, str] = {}
-_fr_patterns: list[tuple[re.Pattern, str]] = []
+# Je Sprache genaue Treffer und Vorlagen. Eine Tabelle wird erst eingetragen, wenn sie vollständig geladen ist: sonst
+# übersetzt eine gleichzeitige Anfrage gegen halb gefüllte Vorlagen, und lru_cache behält das deutsche Ergebnis.
+_tables: dict[str, tuple[dict[str, str], list[tuple[re.Pattern, str]]]] = {}
+_lock = threading.Lock()
 
 
-def _fill(file: Path, exact: dict[str, str], patterns: list) -> None:
-    if exact or not file.is_file():
-        return
+def _read(file: Path) -> tuple[dict[str, str], list[tuple[re.Pattern, str]]]:
+    exact: dict[str, str] = {}
+    patterns: list[tuple[re.Pattern, str]] = []
+    if not file.is_file():
+        return exact, patterns
     data = json.loads(file.read_text(encoding="utf-8"))
     for de, to in data.items():
         if not to:
@@ -37,19 +38,26 @@ def _fill(file: Path, exact: dict[str, str], patterns: list) -> None:
             if len(re.findall(r"[A-Za-zÄÖÜäöüß]", re.sub(r"\{\d+\}", "", de))) < 2:
                 continue  # zu allgemein («{0}: {1}»), würde auch Buchtitel treffen
             parts = re.split(r"(\{\d+\})", de)
-            rx = "".join(f"(?P<p{p[1:-1]}>.*?)" if re.fullmatch(r"\{\d+\}", p) else re.escape(p) for p in parts)
+            # Nach «Band »/«Bände » steht eine Bandnummer: sonst träfe «Band {0} {1}» auch Serien wie «Band of Brothers»
+            rx = "".join((f"(?P<p{p[1:-1]}>\\d.*?)" if re.search(r"\bB(?:and|ände|änden) $", parts[i - 1]) else f"(?P<p{p[1:-1]}>.*?)")
+                         if re.fullmatch(r"\{\d+\}", p) else re.escape(p) for i, p in enumerate(parts))
             patterns.append((re.compile("^" + rx + "$", re.S), to))
         else:
             exact[de] = to
     patterns.sort(key=lambda x: -len(x[0].pattern))  # genauere Vorlagen zuerst
+    return exact, patterns
 
 
-def _load() -> None:
-    _fill(_FILE, _exact, _patterns)
-
-
-def _load_fr() -> None:
-    _fill(_DIR / "fr.json", _fr_exact, _fr_patterns)
+def _table(code: str) -> tuple[dict[str, str], list[tuple[re.Pattern, str]]]:
+    """Übersetzungstabelle einer Sprache, beim ersten Gebrauch genau einmal und vollständig geladen."""
+    t = _tables.get(code)
+    if t is None:
+        with _lock:
+            t = _tables.get(code)
+            if t is None:
+                t = _read(_DIR / f"{code}.json")
+                _tables[code] = t
+    return t
 
 
 def tr(text: str, to: str | None = None, date_order: str | None = None) -> str:
@@ -102,15 +110,13 @@ def _value(v: str, to: str = "en") -> str:
 
 @lru_cache(maxsize=20000)
 def _en(text: str) -> str:
-    _load()
-    return _translate(text, _exact, _patterns, "en")
+    return _translate(text, *_table("en"), "en")
 
 
 @lru_cache(maxsize=20000)
 def _fr(text: str) -> str:
     """Französisch; Meldungen ohne französische Fassung erscheinen auf Englisch statt auf Deutsch."""
-    _load_fr()
-    done = _translate(text, _fr_exact, _fr_patterns, "fr")
+    done = _translate(text, *_table("fr"), "fr")
     return done if done != text else _en(text)
 
 

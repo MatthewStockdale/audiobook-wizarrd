@@ -1709,5 +1709,18 @@
  "Verschoben": "Déplacés",
  "Von ABW verschobene Buchordner. «Zurück» stellt den alten Ort wieder her.": "Dossiers de livres déplacés par ABW. « Annuler » rétablit l'ancien emplacement.",
  "wird zu": "devient",
- "{{v0}} Buchordner jetzt verschieben?": "Déplacer {{v0}} dossiers de livres maintenant ?"
+ "{{v0}} Buchordner jetzt verschieben?": "Déplacer {{v0}} dossiers de livres maintenant ?",
+ "Hörspiel": "Fiction radiophonique",
+ "BBC-Hörspiel": "Fiction radiophonique BBC",
+ "Gekürzt": "Abrégé",
+ "Klein": "Petit",
+ "Mittel": "Moyen",
+ "Gross": "Grand",
+ "empfohlen": "recommandé",
+ "schnell, für ältere Geräte": "rapide, pour les appareils plus anciens",
+ "genauer, braucht ein schnelles Gerät": "plus précis, nécessite un appareil rapide",
+ "Orange und Rot": "Orange et rouge",
+ "Hellblau und Dunkelblau": "Bleu clair et bleu foncé",
+ "Hellgrün und Dunkelgrün": "Vert clair et vert foncé",
+ "Flieder und Violett": "Lilas et violet"
 }

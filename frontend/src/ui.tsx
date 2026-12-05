@@ -76,9 +76,9 @@ export function EditionRow({ e }: { e: Edition }) {
   const color = !e.monitored ? 'var(--faint)' : STATUS[e.flags[0] ?? 'unknown'].color
   const known = !!e.audible_asin
   return (
-    <div className="flex items-center gap-2 text-xs" title={`${e.name}${e.variant ? t(' · {{v0}}', { v0: e.variant }) : ''}${e.monitored ? '' : t(' (nicht überwacht)')}`}>
+    <div className="flex items-center gap-2 text-xs" title={`${e.name}${e.variant ? t(' · {{v0}}', { v0: t(e.variant) }) : ''}${e.monitored ? '' : t(' (nicht überwacht)')}`}>
       <LangTag lang={e.lang} />
-      {e.variant && <span className="max-w-24 shrink-0 truncate text-faint">{e.variant}</span>}
+      {e.variant && <span className="max-w-24 shrink-0 truncate text-faint">{t(e.variant)}</span>}
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </div>

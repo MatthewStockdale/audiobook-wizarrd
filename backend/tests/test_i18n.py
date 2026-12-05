@@ -15,10 +15,9 @@ def _frischer_zwischenspeicher():
 
 
 def test_vorlagen_und_genaue_treffer(monkeypatch):
-    monkeypatch.setattr(i18n, "_exact", {"Bitte anmelden.": "Please sign in."})
-    monkeypatch.setattr(i18n, "_patterns", [])
     import re
-    i18n._patterns.append((re.compile(r"^Audible ist gerade nicht erreichbar: (?P<p0>.+?)$", re.S), "Audible is not reachable right now: {0}"))
+    monkeypatch.setitem(i18n._tables, "en", ({"Bitte anmelden.": "Please sign in."}, [
+        (re.compile(r"^Audible ist gerade nicht erreichbar: (?P<p0>.+?)$", re.S), "Audible is not reachable right now: {0}")]))
     assert i18n.tr("Bitte anmelden.", "en") == "Please sign in."
     assert i18n.tr("Bitte anmelden.", "de") == "Bitte anmelden."
     assert i18n.tr("Audible ist gerade nicht erreichbar: Zeitüberschreitung", "en") == "Audible is not reachable right now: Zeitüberschreitung"
@@ -31,7 +30,7 @@ def test_fehler_der_schnittstelle_auf_englisch(monkeypatch):
     from abw import db
     from abw.api import app
     db.init()
-    monkeypatch.setattr(i18n, "_exact", {"Unbekannter Dienst": "Unknown service"})
+    monkeypatch.setitem(i18n._tables, "en", ({"Unbekannter Dienst": "Unknown service"}, []))
     c = TestClient(app)
     assert c.post("/api/config/test", json={"service": "x"}, headers={"X-ABW-Lang": "en"}).json()["detail"] == "Unknown service"
     assert c.post("/api/config/test", json={"service": "x"}).json()["detail"] == "Unbekannter Dienst"
@@ -187,8 +186,8 @@ def test_fehler_ohne_sprach_header_in_der_sprache_des_browsers(monkeypatch):
     from abw.api import app
     db.init()
     db.conn().execute("INSERT OR IGNORE INTO user(id, name, hash, role, created) VALUES(1, 'admin', 'x', 'admin', datetime('now'))")
-    monkeypatch.setattr(i18n, "_exact", {"Bitte anmelden.": "Please sign in."})
-    monkeypatch.setattr(i18n, "_fr_exact", {"Bitte anmelden.": "Veuillez vous connecter."})
+    monkeypatch.setitem(i18n._tables, "en", ({"Bitte anmelden.": "Please sign in."}, []))
+    monkeypatch.setitem(i18n._tables, "fr", ({"Bitte anmelden.": "Veuillez vous connecter."}, []))
     c = TestClient(app)
     assert c.get("/api/series", headers={"Accept-Language": "fr-FR,fr;q=0.9"}).json()["detail"] == "Veuillez vous connecter."
     assert c.get("/api/series", headers={"Accept-Language": "en-US"}).json()["detail"] == "Please sign in."
@@ -198,10 +197,9 @@ def test_fehler_ohne_sprach_header_in_der_sprache_des_browsers(monkeypatch):
 
 def test_franzoesisch_mit_englisch_als_rueckfall(monkeypatch):
     import re
-    monkeypatch.setattr(i18n, "_exact", {"Bitte anmelden.": "Please sign in.", "Unbekannt": "Unknown"})
-    monkeypatch.setattr(i18n, "_patterns", [])
-    monkeypatch.setattr(i18n, "_fr_exact", {"Bitte anmelden.": "Veuillez vous connecter."})
-    monkeypatch.setattr(i18n, "_fr_patterns", [(re.compile(r"^(?P<p0>.*?) Sterne$", re.S), "{0} étoiles")])
+    monkeypatch.setitem(i18n._tables, "en", ({"Bitte anmelden.": "Please sign in.", "Unbekannt": "Unknown"}, []))
+    monkeypatch.setitem(i18n._tables, "fr", ({"Bitte anmelden.": "Veuillez vous connecter."},
+                                             [(re.compile(r"^(?P<p0>.*?) Sterne$", re.S), "{0} étoiles")]))
     assert i18n.tr("Bitte anmelden.", "fr") == "Veuillez vous connecter."
     assert i18n.tr("Unbekannt", "fr") == "Unknown"  # fehlt auf Französisch: Englisch statt Deutsch
     assert i18n.tr("4,5 Sterne", "fr") == "4,5 étoiles"  # Dezimalkomma bleibt
@@ -217,3 +215,42 @@ def test_aufgabenergebnisse_ganz_uebersetzt():
                    "gesperrt oder gelöscht", "en") \
         == "Listening progress of 2 accounts read, 12 series and authors newly marked, 1 linked accounts disabled or deleted in Audiobookshelf"
     assert i18n.tr("Der Weg der Könige (Einzelbuch)", "fr") == "Der Weg der Könige (livre isolé)"
+
+
+def test_gleichzeitiges_laden_liefert_nie_halbe_tabellen(monkeypatch):
+    """Mehrere Anfragen beim Start: keine darf gegen eine halb geladene Tabelle übersetzen (GitHub #14)."""
+    import threading
+    import time
+    echt = i18n._read
+
+    def langsam(file):
+        time.sleep(0.05)
+        return echt(file)
+    monkeypatch.setattr(i18n, "_read", langsam)
+    monkeypatch.setattr(i18n, "_tables", {})
+    text = "Example Series, Band 8: Example Title (wird jetzt gesucht)"
+    out: list[str] = []
+    ts = [threading.Thread(target=lambda: out.append(i18n.tr(text, "en"))) for _ in range(8)]
+    for th in ts:
+        th.start()
+    for th in ts:
+        th.join()
+    assert len(out) == 8 and all("Band" not in x and "gesucht" not in x for x in out), out
+
+
+@pytest.mark.parametrize("de, en", [
+    ("Prüfung bestanden. Die automatische Ablage ist ausgeschaltet.", "Check passed. Automatic importing is switched off."),
+    ("Example Series, Band 8: Example Title (wird jetzt gesucht)", "Example Series, volume 8: Example Title (searching now)"),
+    ("5 gematcht, 2 ohne Treffer, 3 warten auf den nächsten Lauf", "5 matched, 2 without a match, 3 waiting for the next run"),
+    ("Vergleich mit dem Bestand nicht möglich: x.mp3 ist nicht lesbar", "Comparison with the library not possible: x.mp3 is not readable"),
+])
+def test_meldungen_aus_verschachtelten_bedingungen(de, en):
+    """Texte aus «a if x else b if y else c» fehlten im Wörterbuch (GitHub #14)."""
+    assert i18n.tr(de, "en") == en
+    assert i18n.tr(de, "fr") not in (de, en)
+
+
+def test_seriennamen_mit_band_bleiben():
+    """«Band {0} {1}» meint eine Bandnummer, nicht Serien wie «Band of Brothers»."""
+    assert i18n.tr("Band of Brothers", "en") == "Band of Brothers"
+    assert i18n.tr("Band 3 zu kurz", "en") != "Band 3 zu kurz"

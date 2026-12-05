@@ -70,7 +70,7 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <LangTag lang={x.lang} />
-          {x.variant && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">{x.variant}</span>}
+          {x.variant && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">{t(x.variant)}</span>}
           {x.pinned && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted"><Headphones size={11} aria-hidden />{t('zuletzt gehört')}</span>}
           {x.source === 'auto' && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted" title={t('Automatisch eingereiht, weil du den Band davor fertig gehört hast')}><Sparkles size={11} aria-hidden />{t('automatisch')}</span>}
           {b.state !== 'owned' && <Badge status={b.state} label={b.state === 'upcoming' ? (b.release_date ? t('Erscheint {{v0}}', { v0: fmtDate(b.release_date) }) : t('Termin offen')) : undefined} />}
