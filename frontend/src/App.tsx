@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, CalendarDays, ClipboardCheck, Compass, BookDashed, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
+  ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
   PenLine, Plug, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, langHeaders, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
@@ -29,6 +30,7 @@ import SharePage from './pages/SharePage'
 import PlayerHost from './player/host'
 import { accountSettings } from './player/store'
 import { DownloadsPage } from './player/offline'
+import { Sheet } from './player/ui'
 import { NotificationBell } from './Notifications'
 import { SetupWizard, type SetupState } from './SetupWizard'
 import { ALL_FEATURES, MeContext, setAudibleSites, useAdmin, useMe, type Feature, type Features, type Me } from './session'
@@ -369,6 +371,7 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
   const { stats, ratings } = me.features
   const { pathname } = useLocation()
   const [openAt, setOpenAt] = useState<string | null>(null)
+  const [pickLang, setPickLang] = useState(false)
   const open = openAt === pathname
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -397,16 +400,34 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
           <button role="menuitem" type="button" className={row} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? <Sun size={17} aria-hidden /> : <Moon size={17} aria-hidden />}{theme === 'dark' ? t('Helles Design') : t('Dunkles Design')}
           </button>
-          {UI_LANGS.filter(l => l.code !== uiLang()).map(l => (
-            <button key={l.code} role="menuitem" type="button" className={row} onClick={() => setUiLang(l.code)}>
-              <Languages size={17} aria-hidden />{l.name}
-            </button>
-          ))}
+          <button role="menuitem" type="button" aria-haspopup="dialog" className={row} onClick={() => { setOpenAt(null); setPickLang(true) }}>
+            <Languages size={17} aria-hidden />{t('Sprache')}
+            <span className="ml-auto truncate text-xs text-faint">{UI_LANGS.find(l => l.code === uiLang())?.name}</span>
+          </button>
           {me.user && <button role="menuitem" type="button" className={row} onClick={logout}><LogOut size={17} aria-hidden />{t('Abmelden')}</button>}
           <p className="px-3 pb-1 pt-2 text-xs text-muted">AudioBook Wizarrd {__APP_VERSION__}</p>
         </div>
       )}
+      {pickLang && createPortal(<LanguageSheet onClose={() => setPickLang(false)} />, document.body)}
     </div>
+  )
+}
+
+/** Auswahl der Oberflächensprache als Blatt; jede Sprache steht in ihrer eigenen Schreibweise. */
+function LanguageSheet({ onClose }: { onClose: () => void }) {
+  const now = uiLang()
+  return (
+    <Sheet title={t('Sprache')} onClose={onClose}>
+      <div role="radiogroup" aria-label={t('Sprache')} className="flex flex-col gap-1">
+        {UI_LANGS.map(l => (
+          <button key={l.code} type="button" role="radio" aria-checked={l.code === now} lang={l.code}
+            onClick={() => (l.code === now ? onClose() : setUiLang(l.code))}
+            className={`flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors hover:bg-surface-2 ${l.code === now ? 'text-accent' : 'text-text'}`}>
+            {l.name}{l.code === now && <Check size={18} className="ml-auto" aria-hidden />}
+          </button>
+        ))}
+      </div>
+    </Sheet>
   )
 }
 
