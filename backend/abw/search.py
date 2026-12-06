@@ -1,4 +1,5 @@
 """Geführte und automatische Suche, Start von Downloads und deren Verfolgung."""
+import hashlib
 import json
 import secrets
 import threading
@@ -842,6 +843,19 @@ def auto_run(progress=lambda msg: None) -> str:
 
 
 TOP_HIT_BUSY = 80  # ab dieser Punktzahl blendet ein laufender Treffer den Band aus, auch wenn er nicht der beste ist
+_scored: dict[int, tuple[bytes, list[tuple[int, str]]]] = {}  # Band -> Prüfsumme der Eingaben, Punkte und Urteil je Treffer
+_unsure_lock = threading.Lock()  # unsure_books() rechnet immer nur einmal zugleich
+
+
+def _scores(book: dict, siblings: list[str], payload: str, hits: list[dict]) -> list[tuple[int, str]]:
+    """Punkte und Urteil der gespeicherten Treffer eines Bandes. scoring.score() hängt nur von seinen Argumenten ab, darum gilt
+    das Ergebnis, bis sich Band, Geschwister oder Treffer ändern."""
+    key = hashlib.sha256(f"{book!r}\n{siblings!r}\n{payload}".encode()).digest()
+    have = _scored.get(book["id"])
+    if not have or have[0] != key:
+        scored = (scoring.score(book, h, siblings) for h in hits)
+        have = _scored[book["id"]] = key, [(s["score"], s["verdict"]) for s in scored]
+    return have[1]
 
 
 def _bundle_busy(book_ids: list[int]) -> set[int]:
@@ -885,25 +899,28 @@ def _bundle_busy(book_ids: list[int]) -> set[int]:
         if b["id"] in out or not any(running.get(h.get("guid"), {b["id"]}) - {b["id"]} for h in hits):
             continue
         book, siblings = book_ctx(b["id"])  # wie unter «Treffer wählen»: mit den heutigen Regeln neu bewertet
-        for h in hits:
-            h.update(scoring.score(book, h, siblings))
-        _mark_blocked(b["id"], hits)
+        for h, (points, verdict) in zip(hits, _scores(book, siblings, b["payload"], hits)):
+            h.update(score=points, verdict=verdict, reasons=[])
+        _mark_blocked(b["id"], hits)  # gescheiterte und abgelehnte Treffer immer frisch
         live = [h for h in hits if h["verdict"] != "verworfen"]
         best = max((h["score"] for h in live), default=None)
         if any(running.get(h["guid"], {b["id"]}) - {b["id"]} and (h["score"] == best or h["score"] >= TOP_HIT_BUSY) for h in live):
             out.add(b["id"])
+    for gone in _scored.keys() - set(book_ids):  # nur behalten, was noch in der Liste steht
+        del _scored[gone]
     return out
 
 
 def unsure_books(fields: str = "b.id book_id, b.title, b.sequence, b.lang, e.name series, e.series_id, q.unsure, q.last_search") -> list[dict]:
     """Fehlende Bände mit nur unsicheren Treffern (Register «Treffer wählen»). Ohne Bände, deren Treffer gerade für einen anderen Band lädt."""
-    rows = [dict(r) for r in db.conn().execute(
-        f"SELECT {fields}, b.id _bid FROM book_search q JOIN book b ON b.id=q.book_id"
-        " LEFT JOIN edition e ON e.id=b.edition_id WHERE q.last_result='unsure' AND (b.owned=0 OR b.id IN (SELECT book_id FROM integrity WHERE state='damaged'))"
-        f" AND NOT {db.B_HAS_TWIN}"
-        " AND b.id NOT IN (SELECT book_id FROM download WHERE state IN ('queued','downloading','arrived','verified','review','imported'))"
-        " ORDER BY q.last_search DESC LIMIT 200")]
-    busy = _bundle_busy([r["_bid"] for r in rows])
+    with _unsure_lock:  # wer wartet, liest danach die Datenbank frisch und braucht nur noch die fertige Bewertung
+        rows = [dict(r) for r in db.conn().execute(
+            f"SELECT {fields}, b.id _bid FROM book_search q JOIN book b ON b.id=q.book_id"
+            " LEFT JOIN edition e ON e.id=b.edition_id WHERE q.last_result='unsure' AND (b.owned=0 OR b.id IN (SELECT book_id FROM integrity WHERE state='damaged'))"
+            f" AND NOT {db.B_HAS_TWIN}"
+            " AND b.id NOT IN (SELECT book_id FROM download WHERE state IN ('queued','downloading','arrived','verified','review','imported'))"
+            " ORDER BY q.last_search DESC LIMIT 200")]
+        busy = _bundle_busy([r["_bid"] for r in rows])
     return [{k: v for k, v in r.items() if k != "_bid"} for r in rows if r["_bid"] not in busy]
 
 
