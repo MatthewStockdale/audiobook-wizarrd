@@ -116,13 +116,6 @@ def _abs_item(http: httpx.Client, item_id: str) -> dict:
     return http.get(f"/api/items/{item_id}").raise_for_status().json()
 
 
-def _same_fs(src: Path, dst: Path) -> bool:
-    probe = dst
-    while not probe.exists() and probe != probe.parent:
-        probe = probe.parent
-    return os.stat(src).st_dev == os.stat(probe).st_dev
-
-
 def _prune(folder: Path, root: Path) -> None:
     """Leer gewordene Ordner über dem alten Ort entfernen, bis zur Bibliothek (nur ganz leere)."""
     for p in [folder, *folder.parents]:
@@ -153,7 +146,7 @@ def _move(book: dict, old_rel: str, new_rel: str) -> dict:
         raise ValueError("Am Ziel liegt schon ein Ordner; ABW überschreibt nichts")
     if importer.busy(src) or importer.busy(dst):
         raise ValueError("Für dieses Buch läuft gerade eine Ablage")
-    if not _same_fs(src, dst):
+    if not libraries.same_fs(src, dst):
         raise ValueError("Ziel liegt auf einem anderen Laufwerk; ABW verschiebt nur ohne Kopieren")
     with abs_mod._client() as http:
         before = _abs_item(http, book["abs_item_id"])

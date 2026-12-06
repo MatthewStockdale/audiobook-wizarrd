@@ -6,6 +6,7 @@ merkt sich seine Bibliothek beim Abgleich (book.library), eine Fassung die Bibli
 Benutzer mit verknüpftem Audiobookshelf-Konto sehen in ABW nur die Bibliotheken, die das Konto dort sieht.
 """
 import json
+import os
 from pathlib import Path
 
 from . import config, db
@@ -131,3 +132,41 @@ def series_visible(ok: set[str] | None, series_id: int) -> bool:
         return True
     return any(r["library"] in ok for r in c.execute(
         "SELECT DISTINCT library FROM book WHERE library IS NOT NULL AND edition_id IN (SELECT id FROM edition WHERE series_id=?)", (series_id,)))
+
+
+# --- Papierkorb ---
+
+TRASH_DIR = ".abw-trash"  # Papierkorb in einer Bibliothek; Audiobookshelf überspringt Pfade mit einem Punkt-Ordner
+
+
+def same_fs(src: Path, dst: Path) -> bool:
+    """Liegen beide auf demselben Dateisystem (also nur Umbenennen, kein Kopieren)? dst darf noch fehlen."""
+    probe = dst
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return os.stat(src).st_dev == os.stat(probe).st_dev
+
+
+def trash_for(lib_root: Path) -> Path:
+    """Papierkorb für Bücher einer Bibliothek: LIBRARY_TRASH, wenn er auf derselben Platte liegt, sonst ein Ordner
+    .abw-trash in der Bibliothek selbst (weitere Bibliotheken auf anderen Laufwerken). Verschoben wird nur umbenannt."""
+    try:
+        if not lib_root.is_dir() or same_fs(lib_root, config.LIBRARY_TRASH):
+            return config.LIBRARY_TRASH
+    except OSError:
+        return config.LIBRARY_TRASH
+    return lib_root / TRASH_DIR
+
+
+def trash_root(book) -> Path:
+    return trash_for(root(book))
+
+
+def trash_roots() -> list[Path]:
+    """Alle Papierkörbe in Gebrauch: LIBRARY_TRASH und .abw-trash jeder Bibliothek, wo es ihn gibt."""
+    out = [config.LIBRARY_TRASH]
+    for r in [*config.LIBRARY_ROOT.values(), *(x["root"] for x in config.LIBS.values())]:
+        p = Path(r) / TRASH_DIR if r else None
+        if p and p not in out and p.is_dir():
+            out.append(p)
+    return out
