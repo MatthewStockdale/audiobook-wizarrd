@@ -422,6 +422,12 @@ def downloads(limit: int = 100) -> list[dict]:
     return out
 
 
+def _book_gone(download_id: int) -> None:
+    """Das Buch des Downloads wurde inzwischen gelöscht: nur diesen Download aufgeben, damit er die übrigen nicht aufhält."""
+    db.conn().execute("UPDATE download SET state='failed', error=?, updated=? WHERE id=?",
+                      ("Das Buch gibt es im Bestand nicht mehr", _now(), download_id))
+
+
 def auto_file() -> int:
     """Sichere Fälle ablegen bzw. ersetzen. Läuft vor, während und nach der Prüfung, damit nichts auf einen langen Durchlauf wartet."""
     if db.setting("auto_import") != "1":
@@ -437,7 +443,11 @@ def auto_file() -> int:
             c.execute("UPDATE download SET state='review', error=?, updated=? WHERE id=?", (f"Ablage nicht möglich: {exc}"[:300], _now(), r["id"]))
     # Eindeutig bessere Fassungen ersetzen den Bestand automatisch (alt geht in den Papierkorb)
     for r in c.execute("SELECT id, book_id, checks FROM download WHERE state='review' AND replaces=1 AND bundle IS NULL AND error IS NULL").fetchall():
-        book, _ = book_ctx(r["book_id"])
+        try:
+            book, _ = book_ctx(r["book_id"])
+        except LookupError:
+            _book_gone(r["id"])
+            continue
         if not clear_upgrade(json.loads(r["checks"] or "[]"), book):
             continue
         try:
@@ -465,7 +475,11 @@ def verify_arrived(progress=lambda msg: None) -> str:
             split_bundle(dict(r))
             rows += c.execute("SELECT * FROM download WHERE parent_id=? AND state='arrived'", (r["id"],)).fetchall()  # Einzelbände gleich mitprüfen
             continue
-        book, siblings = book_ctx(r["book_id"])
+        try:
+            book, siblings = book_ctx(r["book_id"])
+        except LookupError:
+            _book_gone(r["id"])
+            continue
         progress(f"Prüft «{book['title']}»")
         v = verify.verify(book, importer.source_dir(dict(r)), release=r["release_title"] or "", siblings=siblings)
         pack = next((x for x in v["checks"] if x.get("kind") == "pack"), None)
