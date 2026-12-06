@@ -1,6 +1,7 @@
 """Papierkorb je Bibliothek: Liegt eine weitere Bibliothek auf einem anderen Laufwerk als LIBRARY_TRASH, wandert das
 Alte nach <Bibliothek>/.abw-trash, damit jedes Verschieben ein Umbenennen bleibt (kein «Invalid cross-device link»)."""
 import errno
+import json
 import os
 import shutil
 import subprocess
@@ -186,3 +187,56 @@ def test_plan_reports_trash_folder_of_today_before_encoding(drives):
     (extra / ".abw-trash" / today() / "en/A/B").mkdir(parents=True)
     assert convert.plan({"title": "B", "lang": "en", "library": "litrpg", "rel_path": "A/B"})["problems"] == [
         "Im Papierkorb liegt heute schon ein Ordner dieses Buches"]
+
+
+def test_own_trash_of_a_library(drives, tmp_path, monkeypatch):
+    main, trash, extra = drives
+    own, wrong = extra.parent / "papierkorb", trash / "litrpg"
+    monkeypatch.setitem(config.LIBS["litrpg"], "trash", own)
+    assert libraries.trash_for(extra) == own and libraries.trash_for(main) == trash
+    assert libraries.trash_roots() == [trash]
+    (extra / "A/Pack").mkdir(parents=True)
+    libsplit._trash({"lang": "en", "library": "litrpg", "rel_path": "A/Pack"})
+    assert (own / today() / "en/A/Pack").is_dir() and libraries.trash_roots() == [trash, own]
+    monkeypatch.setitem(config.LIBS["litrpg"], "trash", wrong)  # anderes Laufwerk: automatisch statt scheitern
+    assert libraries.trash_for(extra) == extra / ".abw-trash"
+    monkeypatch.setitem(config.LIBS["litrpg"], "root", main)  # gleiches Laufwerk: der eigene geht vor LIBRARY_TRASH
+    assert libraries.trash_for(main) == wrong
+
+
+def test_nested_trash_is_not_counted_twice(drives, monkeypatch):
+    main, trash, extra = drives
+    db.init()
+    own = trash / "litrpg"
+    monkeypatch.setitem(config.LIBS["litrpg"], "trash", own)
+    (own / "2020-01-01").mkdir(parents=True)
+    (own / "2020-01-01/a.mp3").write_bytes(b"12345")
+    assert convert.overview()["trash"] == [{"day": "2020-01-01", "files": 1, "bytes": 5}]
+
+
+@pytest.mark.parametrize("path, ok", [("", True), ("/t/litrpg", True), ("/lib/x/.abw-trash", True), ("/lib/x/.bin/a", True), ("t", False),
+                                      ("/", False), ("/lib/x", False), ("/lib/x/trash", False), ("/lib/x/../x/trash", False)])
+def test_own_trash_setting_is_checked(path, ok):
+    row = {"id": "x", "lang": "en", "root": "/lib/x", "trash": path}
+    assert config.trash_ok(row) is ok
+    assert config.parse_libs(json.dumps([row]))[0]["trash"] == (path if ok else "")
+
+
+def test_own_trash_is_saved_by_the_api():
+    from fastapi.testclient import TestClient
+    from abw.api import app, auth
+    db.init()
+    c = db.conn()
+    c.execute("INSERT OR IGNORE INTO user(id, name, hash, role, created) VALUES(1, 'admin', 'x', 'admin', datetime('now'))")
+    client = TestClient(app, cookies={auth.COOKIE: auth.open_session(1)})
+
+    def save(path):
+        row = {"id": "x", "lang": "en", "root": "/lib/x", "trash": path}
+        return client.put("/api/config", json={"values": {"ABS_LIBRARIES_MORE": json.dumps([row])}})
+
+    try:
+        bad = save("/lib/x/trash")
+        assert bad.status_code == 400 and "Papierkorb" in bad.json()["detail"] and "x" not in config.LIBS
+        assert save("/lib/x/.weg").status_code == 200 and config.LIBS["x"]["trash"] == Path("/lib/x/.weg")
+    finally:
+        config.save(c, {"ABS_LIBRARIES_MORE": None})

@@ -148,13 +148,15 @@ def same_fs(src: Path, dst: Path) -> bool:
 
 
 def trash_for(lib_root: Path) -> Path:
-    """Papierkorb für Bücher einer Bibliothek: LIBRARY_TRASH, wenn er auf derselben Platte liegt, sonst ein Ordner
-    .abw-trash in der Bibliothek selbst (weitere Bibliotheken auf anderen Laufwerken). Verschoben wird nur umbenannt."""
+    """Papierkorb für Bücher einer Bibliothek: ihr eigener (trash in ABS_LIBRARIES_MORE), sonst LIBRARY_TRASH. Liegt der auf
+    einem anderen Laufwerk, dann .abw-trash in der Bibliothek selbst, damit jedes Verschieben ein Umbenennen bleibt."""
+    own = next((x["trash"] for x in config.LIBS.values() if x["root"] == lib_root and x.get("trash")), None)
+    want = own or config.LIBRARY_TRASH
     try:
-        if not lib_root.is_dir() or same_fs(lib_root, config.LIBRARY_TRASH):
-            return config.LIBRARY_TRASH
+        if not lib_root.is_dir() or same_fs(lib_root, want):
+            return want
     except OSError:
-        return config.LIBRARY_TRASH
+        return want
     return lib_root / TRASH_DIR
 
 
@@ -163,10 +165,10 @@ def trash_root(book) -> Path:
 
 
 def trash_roots() -> list[Path]:
-    """Alle Papierkörbe in Gebrauch: LIBRARY_TRASH und .abw-trash jeder Bibliothek, wo es ihn gibt."""
+    """Alle Papierkörbe in Gebrauch: LIBRARY_TRASH, dazu je Bibliothek ihr eigener und .abw-trash, wo es sie gibt."""
     out = [config.LIBRARY_TRASH]
-    for r in [*config.LIBRARY_ROOT.values(), *(x["root"] for x in config.LIBS.values())]:
-        p = Path(r) / TRASH_DIR if r else None
-        if p and p not in out and p.is_dir():
+    roots = [*config.LIBRARY_ROOT.values(), *(x["root"] for x in config.LIBS.values())]
+    for p in [*(Path(r) / TRASH_DIR for r in roots if r), *(x["trash"] for x in config.LIBS.values() if x.get("trash"))]:
+        if p not in out and p.is_dir():
             out.append(p)
     return out

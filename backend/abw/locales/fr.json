@@ -879,6 +879,7 @@
  "vorhandene passt nicht, keine bessere": "l'existant ne correspond pas, rien de mieux",
  "{0} geprüft, {1} ASIN gesetzt, {2} zu prüfen, {3} offen": "{0} vérifiés, {1} ASIN définis, {2} à vérifier, {3} restants",
  "{0} von {1} Ordnern geprüft": "{0} dossiers vérifiés sur {1}",
+ "{0}: der Papierkorb einer Bibliothek muss mit / beginnen; innerhalb der Bibliothek braucht er einen Ordner mit Punkt am Anfang, etwa .abw-trash": "{0} : la corbeille d'une bibliothèque doit commencer par / ; à l'intérieur de la bibliothèque, il faut un dossier commençant par un point, par exemple .abw-trash",
  "{0}: jede Bibliothek braucht eine ID, die Sprache en, de oder fr und einen Ordner, der mit / beginnt": "{0} : chaque bibliothèque a besoin d'un ID, de la langue en, de ou fr et d'un dossier commençant par /",
  "Audiobook Guild erreichbar, Hardcover ohne Schlüssel aus": "Audiobook Guild accessible, Hardcover désactivé sans clé",
  "Audiobook Guild nicht erreichbar: {0}": "Audiobook Guild inaccessible : {0}",

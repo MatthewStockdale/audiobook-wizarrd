@@ -1,8 +1,7 @@
 """MP3 zu M4B: viele Dateien eines Buchs zu einer M4B mit Kapiteln zusammenfassen.
 
 Ablauf: M4B als Teil-Datei im Buchordner bauen, gegen die Originale prüfen (Laufzeit, Kapitelzahl, abspielbar),
-erst dann die Originale in den Papierkorb verschieben (LIBRARY_TRASH, oder .abw-trash in der Bibliothek, wenn
-LIBRARY_TRASH auf einem anderen Laufwerk liegt). Gelöscht wird hier nichts.
+erst dann die Originale in den Papierkorb verschieben (siehe libraries.trash_for). Gelöscht wird hier nichts.
 """
 import json
 import os
@@ -16,6 +15,7 @@ from . import db, libraries, verify
 
 SOURCES = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wma"}
 COPYABLE = {"aac"}  # schon AAC: ohne Neukodierung übernehmen
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")  # Tagesordner im Papierkorb
 progress_now: dict = {}
 
 
@@ -242,6 +242,8 @@ def overview() -> dict:
     days: dict[str, dict] = {}  # ein Eintrag je Tag, über alle Papierkörbe
     for root in libraries.trash_roots():
         for day in (p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
+            if not DAY.fullmatch(day.name):
+                continue  # etwa der eigene Papierkorb einer Bibliothek unterhalb von LIBRARY_TRASH
             files = [f for f in day.rglob("*") if f.is_file()]
             d = days.setdefault(day.name, {"day": day.name, "files": 0, "bytes": 0})
             d["files"] += len(files)
@@ -259,7 +261,7 @@ def purge(older_than_days: int = 14) -> dict:
     n, size = 0, 0
     for root in libraries.trash_roots():
         for day in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
-            if day.name > limit or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day.name):
+            if day.name > limit or not DAY.fullmatch(day.name):
                 continue
             files = [f for f in day.rglob("*") if f.is_file()]
             n += len(files)

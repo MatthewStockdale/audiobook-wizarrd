@@ -870,6 +870,7 @@
  "Laufzeit {0}": "Runtime {0}",
  "Unbekannte Funktion: {0}": "Unknown feature: {0}",
  "{0} von {1} Ordnern geprüft": "{0} of {1} folders checked",
+ "{0}: der Papierkorb einer Bibliothek muss mit / beginnen; innerhalb der Bibliothek braucht er einen Ordner mit Punkt am Anfang, etwa .abw-trash": "{0}: a library’s trash must start with /; inside the library it needs a folder starting with a dot, such as .abw-trash",
  "{0}: jede Bibliothek braucht eine ID, die Sprache en, de oder fr und einen Ordner, der mit / beginnt": "{0}: every library needs an ID, the language en, de or fr and a folder starting with /",
  "Als französisch gekennzeichnet": "Marked as French",
  "Bibliothek Französisch": "French library",
