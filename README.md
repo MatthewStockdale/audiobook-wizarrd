@@ -581,6 +581,7 @@ disk; nothing is deleted without you pressing a button. Without import, ABW is r
 Yes, in the wizard or under *Settings → Connections → Folder structure*. Pick a template or write your own scheme with
 `{author}`, `{series}`, `{seq}`, `{title}`, `{narrator}`, `{year}` and `{asin}`; `/` separates folders. Text in `< >` is dropped when a
 value inside is missing, so `{author}/{series}/<Book {seq} - >{title}` files a book without a number simply as its title.
+Write `{seq:00}` to pad the number with zeros: `<{seq:00} - >{title}` gives `01 - Title`.
 A folder per volume works too: `{author}/{series}/<Book {seq}/>{title}`. If a series already has volumes in your library,
 new ones go next to them, whatever the scheme says. ABW never moves existing folders.
 Coming from **Libation**? The template *Like Libation* files books as `Title [ASIN]`, the same as Libation's default, and

@@ -1239,6 +1239,7 @@
  "optional": "optional",
  "optional, nicht eingerichtet": "Optional, not set up",
  "schon empfohlen": "already recommended",
+ "schreibt die Bandnummer zweistellig: 01 statt 1.": "writes the book number with two digits: 01 instead of 1.",
  "täglich": "daily",
  "unbewertete Bücher": "Unrated books",
  "ungelesene Meldungen": "Unread messages",
